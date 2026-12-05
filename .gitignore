@@ -1,0 +1,18 @@
+# Expo and JavaScript build output
+node_modules/
+.expo/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local settings and signing credentials
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.mobileprovision
+*.p12
+
+# OS metadata
+.DS_Store
