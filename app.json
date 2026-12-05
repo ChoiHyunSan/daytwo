@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "도토리데이",
+    "slug": "dotoriday",
+    "scheme": "dotoriday",
+    "version": "1.0.0",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F8F6EB",
+    "android": {
+      "package": "app.dotoriday.mobile",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "app.dotoriday.mobile",
+      "supportsTablet": true
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "앨범에 사진과 영상을 담기 위해 사진 보관함을 사용합니다.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-notifications",
+      "expo-video",
+      "expo-secure-store",
+      "expo-web-browser"
+    ]
+  }
+}

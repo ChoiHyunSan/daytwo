@@ -24,7 +24,7 @@
 
 ## 두 저장소의 API 계약
 
-- 첫 API 엔드포인트를 구현할 때 서버 저장소에 OpenAPI 명세를 추가한다. 그
+- API 저장소의 `openapi.json`에 OpenAPI 명세를 둔다. 그
   명세가 요청·응답·오류 형식의 기준이며, 모바일은 검증한 명세 버전이나 서버
   커밋을 기록한다. [OpenAPI 규격](https://spec.openapis.org/oas/latest.html)
 - API 주소는 모바일 빌드 환경에 따라 주입한다. 로컬 저장 기능은 API 주소 없이
