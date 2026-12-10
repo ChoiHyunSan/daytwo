@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronRight, Clock, Plus, Shuffle } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ChevronDown, ChevronLeft, ChevronRight, Clock, Plus, Shuffle } from 'lucide-react-native';
+import { useMemo, useRef, useState } from 'react';
+import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { weekdayOf } from '../../shared/domain/holidays';
 import { dateLabel, type DaylogEntry, type Mood } from '../../shared/domain/model';
 import { colors, fonts, IconButton, touchTarget, ui } from '../../shared/ui/ui';
@@ -19,6 +20,145 @@ function stripLeadingTitle(title: string, note: string): string {
     return rest;
   }
   return cleanNote;
+}
+
+function HomePhotoCarousel({
+  entry,
+  media,
+  columns,
+  onOpen,
+}: {
+  entry: DaylogEntry;
+  media: Record<string, string>;
+  columns: boolean;
+  onOpen: (index: number) => void;
+}) {
+  const ids = entry.media;
+  const count = ids.length;
+  const [position, setPosition] = useState(0);
+  const [photoWidth, setPhotoWidth] = useState(0);
+  const scrollRef = useRef<ScrollView>(null);
+  const swipedRef = useRef(false);
+  const nativePaging = Platform.OS !== 'web' && count > 1;
+
+  function movePhoto(direction: number) {
+    const next = Math.min(count - 1, Math.max(0, position + direction));
+    if (nativePaging && photoWidth > 0) {
+      scrollRef.current?.scrollTo({ x: next * photoWidth, animated: true });
+    }
+    setPosition(next);
+  }
+
+  const swipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, { dx, dy, numberActiveTouches }) =>
+          count > 1 && numberActiveTouches === 1 && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.35,
+        onPanResponderGrant: () => {
+          swipedRef.current = true;
+        },
+        onPanResponderRelease: (_, { dx, dy }) => {
+          if (Math.abs(dx) >= 32 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+            setPosition((prev) => Math.min(count - 1, Math.max(0, prev + (dx < 0 ? 1 : -1))));
+          }
+          setTimeout(() => {
+            swipedRef.current = false;
+          }, 80);
+        },
+        onPanResponderTerminate: () => {
+          swipedRef.current = false;
+        },
+      }),
+    [count],
+  );
+
+  if (count === 1) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${entry.title} 사진 보기`}
+        onPress={() => onOpen(0)}
+        style={({ pressed }) => [!columns && styles.cover, pressed && ui.dim]}
+      >
+        <PhotoMedia id={ids[0]} mime={media[ids[0]]} portrait />
+      </Pressable>
+    );
+  }
+
+  return (
+    <View
+      style={[!columns && styles.cover, styles.carouselWrap]}
+      onLayout={nativePaging ? ({ nativeEvent }) => setPhotoWidth(nativeEvent.layout.width) : undefined}
+    >
+      {nativePaging && photoWidth > 0 ? (
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          pagingEnabled
+          nestedScrollEnabled
+          directionalLockEnabled
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={32}
+          onMomentumScrollEnd={({ nativeEvent }) => {
+            const idx = Math.min(count - 1, Math.max(0, Math.round(nativeEvent.contentOffset.x / photoWidth)));
+            setPosition(idx);
+          }}
+          onScrollEndDrag={({ nativeEvent }) => {
+            const idx = Math.min(count - 1, Math.max(0, Math.round(nativeEvent.contentOffset.x / photoWidth)));
+            setPosition(idx);
+          }}
+        >
+          {ids.map((id, idx) => (
+            <Pressable
+              key={`${id}-${idx}`}
+              accessibilityRole="button"
+              accessibilityLabel={`${entry.title} 사진 보기`}
+              onPress={() => onOpen(idx)}
+              style={{ width: photoWidth }}
+            >
+              <PhotoMedia id={id} mime={media[id]} portrait />
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : (
+        <View
+          {...swipe.panHandlers}
+          style={Platform.OS === 'web' ? styles.photoSwipe : undefined}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${entry.title} 사진 보기`}
+            onPress={() => {
+              if (!swipedRef.current) onOpen(position);
+            }}
+            style={({ pressed }) => pressed && ui.dim}
+          >
+            <PhotoMedia id={ids[position]} mime={media[ids[position]]} portrait />
+          </Pressable>
+        </View>
+      )}
+      {position > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${entry.title} 이전 사진`}
+          onPress={() => movePhoto(-1)}
+          style={[styles.photoArrow, styles.photoArrowLeft]}
+        >
+          <ChevronLeft size={16} color="rgba(43, 43, 43, 0.55)" strokeWidth={2.1} />
+        </Pressable>
+      )}
+      {position < count - 1 && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${entry.title} 다음 사진`}
+          onPress={() => movePhoto(1)}
+          style={[styles.photoArrow, styles.photoArrowRight]}
+        >
+          <ChevronRight size={16} color="rgba(43, 43, 43, 0.55)" strokeWidth={2.1} />
+        </Pressable>
+      )}
+    </View>
+  );
 }
 
 export function HomeFeed({
@@ -45,7 +185,7 @@ export function HomeFeed({
   onSortFeed: (shuffle: boolean) => void;
   onAddRecord: () => void;
   onOpenAuthor: (authorIndex: PersonIndex) => void;
-  onViewRecord: (id: string, reply?: boolean) => void;
+  onViewRecord: (id: string, reply?: boolean, index?: number) => void;
   onChangeMood: (recordId: string, mood?: Mood) => void;
 }) {
   return (
@@ -113,19 +253,12 @@ export function HomeFeed({
             </Pressable>
 
             {!!recent.media.length && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${recent.title} 사진 보기`}
-                onPress={() => onViewRecord(recent.id)}
-                style={({ pressed }) => [!columns && styles.cover, pressed && ui.dim]}
-              >
-                <PhotoMedia id={recent.media[0]} mime={data.media[recent.media[0]]} portrait />
-                {recent.media.length > 1 && (
-                  <View pointerEvents="none" style={styles.photoArrow}>
-                    <ChevronRight size={15} color={colors.ink} />
-                  </View>
-                )}
-              </Pressable>
+              <HomePhotoCarousel
+                entry={recent}
+                media={data.media}
+                columns={columns}
+                onOpen={(photoIndex) => onViewRecord(recent.id, false, photoIndex)}
+              />
             )}
 
             <View style={styles.excerpt}>
@@ -209,17 +342,20 @@ const styles = StyleSheet.create({
   authorLabel: { ...ui.label, flexShrink: 1 },
   recent: { gap: 6, paddingBottom: 18 },
   cover: { marginHorizontal: -20 },
+  carouselWrap: { position: 'relative' },
+  photoSwipe: { touchAction: 'pan-y' } as ViewStyle & { touchAction: 'pan-y' },
   photoArrow: {
     position: 'absolute',
-    right: 8,
     top: '46%',
-    width: 26,
-    height: 26,
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
-    backgroundColor: '#FFFFFFCC',
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.34)',
   },
+  photoArrowLeft: { left: 8 },
+  photoArrowRight: { right: 8 },
   excerpt: { gap: 4 },
   recordDate: { fontFamily: fonts.body, fontSize: 12, color: colors.muted, marginTop: 2 },
   commentTarget: { minHeight: 38, justifyContent: 'center', alignSelf: 'flex-start' },

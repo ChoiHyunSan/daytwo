@@ -325,7 +325,7 @@ function AppContent() {
               onSortFeed={sortFeed}
               onAddRecord={() => setComposing({})}
               onOpenAuthor={(authorIndex) => openAuthorGallery(authorIndex)}
-              onViewRecord={(id, reply) => setViewing({ id, index: 0, reply })}
+              onViewRecord={(id, reply, index) => setViewing({ id, index: index ?? 0, reply })}
               onChangeMood={actions.changeMood}
             />
           ) : tab === 'calendar' ? (

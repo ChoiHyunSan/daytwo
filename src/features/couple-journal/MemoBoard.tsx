@@ -98,6 +98,7 @@ export function MemoBoard({
         onResizeStateChange={setDragging}
         onTogglePin={() => onTogglePin(memo.id)}
         onDelete={() => setConfirmDelete(memo)}
+        onLongPress={() => setEditMode('reorder')}
       />
     );
   }

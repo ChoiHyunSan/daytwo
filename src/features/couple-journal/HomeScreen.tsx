@@ -206,7 +206,7 @@ export function HomeScreen({
   onSortFeed: (shuffle: boolean) => void;
   onAddRecord: () => void;
   onOpenAuthor: (authorIndex: PersonIndex) => void;
-  onViewRecord: (id: string, reply?: boolean) => void;
+  onViewRecord: (id: string, reply?: boolean, index?: number) => void;
   onChangeMood: (recordId: string, mood?: Mood) => void;
 }) {
   const twoWidgetCols = pinnedMemos.length > 0 && width >= 330;
@@ -225,6 +225,7 @@ export function HomeScreen({
       onResize={(nextSize) => onSetMemoSize(memo.id, nextSize)}
       onResizeStateChange={onSetHomeDragging}
       onDelete={() => onToggleMemoPin(memo.id)}
+      onLongPress={() => onSetHomeEditMode('reorder')}
     />
   );
 

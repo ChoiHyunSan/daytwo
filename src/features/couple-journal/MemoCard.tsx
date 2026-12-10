@@ -24,6 +24,7 @@ export function MemoCard({
   onResizeStateChange,
   onDelete,
   onTogglePin,
+  onLongPress,
 }: {
   memo: MemoNote;
   context: 'home' | 'board';
@@ -36,6 +37,7 @@ export function MemoCard({
   onResizeStateChange?: (resizing: boolean) => void;
   onDelete?: () => void;
   onTogglePin?: () => void;
+  onLongPress?: () => void;
 }) {
   const isHome = context === 'home';
   const hasTitle = Boolean(memo.title.trim());
@@ -105,6 +107,9 @@ export function MemoCard({
   const maxLines = isCompact ? 1 : Math.max(1, Math.floor(availableBodyHeight / bodyLineHeight));
   const visibleItems = sortedItems.slice(0, maxItems);
 
+  const longPressHandler = editMode === null ? onLongPress : undefined;
+  const longPressDelay = 450;
+
   return (
     <View style={styles.cardOuter} collapsable={false}>
       <View
@@ -117,8 +122,11 @@ export function MemoCard({
           liveHeight !== null && styles.cardResizing,
         ]}
       >
-        <View
+        <Pressable
           collapsable={false}
+          disabled={!longPressHandler}
+          onLongPress={longPressHandler}
+          delayLongPress={longPressDelay}
           pointerEvents={editMode === 'resize' || editMode === 'reorder' ? 'none' : undefined}
           style={[styles.cardInner, isCompact && styles.cardInnerCompact]}
         >
@@ -129,6 +137,8 @@ export function MemoCard({
                 accessibilityRole="button"
                 accessibilityLabel={`${memo.title} 메모 열기`}
                 onPress={onOpen}
+                onLongPress={longPressHandler}
+                delayLongPress={longPressDelay}
                 style={({ pressed }) => [styles.cardTitleTarget, pressed && ui.pressed]}
               >
                 <Text
@@ -176,6 +186,8 @@ export function MemoCard({
                 accessibilityLabel={item.text}
                 accessibilityState={{ checked: item.done }}
                 onPress={() => onToggleItem(item.id)}
+                onLongPress={longPressHandler}
+                delayLongPress={longPressDelay}
                 style={({ pressed }) => [styles.checkRow, pressed && ui.pressed]}
               >
                 <View style={[styles.checkCircle, item.done && styles.checkCircleDone]}>
@@ -196,6 +208,8 @@ export function MemoCard({
                 accessibilityRole="button"
                 accessibilityLabel={`${memo.title || '메모'} 내용 편집`}
                 onPress={onOpen}
+                onLongPress={longPressHandler}
+                delayLongPress={longPressDelay}
                 style={({ pressed }) => [styles.bodyTouch, pressed && ui.dim]}
               >
                 <Text
@@ -226,7 +240,7 @@ export function MemoCard({
             )}
           </View>
         )}
-        </View>
+        </Pressable>
 
         {!isHome && !collapsed && !editMode && onTogglePin && (
           <Pressable

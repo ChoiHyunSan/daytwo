@@ -98,7 +98,24 @@ async function verify(browser, viewport, capture) {
     assert.ok(hrAfter && Math.abs(hrAfter.y - hrBefore.y) > 30, 'Home widget bottom border drag should resize height');
     await button('완료').click();
 
-    // Feed sort popover (Figma 홈 3)
+    // Long-press on a widget automatically enters reorder mode
+    const sauceTitle = button('떡꼬치 소스 😋 메모 열기');
+    await sauceTitle.scrollIntoViewIfNeeded();
+    const sauceBox = await sauceTitle.boundingBox();
+    assert.ok(sauceBox);
+    await page.mouse.move(sauceBox.x + sauceBox.width / 2, sauceBox.y + sauceBox.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(540);
+    await page.mouse.up();
+    await text('위젯을 끌어 원하는 위치에 놓으세요').waitFor();
+    await button('완료').click();
+
+    // Feed sort popover (Figma 홈 3) & multi-photo swipe on Home feed
+    const nextPhotoBtn = button('즐거웠던 롯데월드 데이트! 💏 🎠 다음 사진');
+    await nextPhotoBtn.scrollIntoViewIfNeeded();
+    await nextPhotoBtn.click();
+    await button('즐거웠던 롯데월드 데이트! 💏 🎠 이전 사진').waitFor();
+    await button('즐거웠던 롯데월드 데이트! 💏 🎠 이전 사진').click();
     await button('데이로그 정렬').click();
     await text('추억이 무작위로 섞여요').waitFor();
     await shot('03-home-sort');

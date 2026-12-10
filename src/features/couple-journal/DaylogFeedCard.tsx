@@ -26,7 +26,7 @@ function PhotoArrow({ next = false, onPress }: { next?: boolean; onPress: () => 
         style={({ pressed }) => [styles.arrowTarget, pressed && ui.dim]}
       >
         <Svg width={12} height={14} viewBox="0 0 12 14" accessible={false}>
-          <Polygon points={next ? '2,0 12,7 2,14' : '10,0 0,7 10,14'} fill={colors.white} fillOpacity={0.55} />
+          <Polygon points={next ? '2,0 12,7 2,14' : '10,0 0,7 10,14'} fill={colors.white} fillOpacity={0.34} />
         </Svg>
       </Pressable>
     </View>
