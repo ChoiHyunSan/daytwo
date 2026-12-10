@@ -1,4 +1,4 @@
-import { Check, Download, RotateCcw, Undo2, X } from 'lucide-react-native';
+import { Check, Download, RotateCcw, Sparkles, Undo2, X } from 'lucide-react-native';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type Svg from 'react-native-svg';
@@ -8,6 +8,7 @@ import {
   StudioAvatar, resolveStudioLook, studioDefault, studioHeight, studioKit, studioParts, studioSections, studioWidth, type StudioSection,
 } from './avatarStudio';
 import { Button, colors, fonts, Notice, Sheet, touchTarget, ui, useLayout } from '../../shared/ui/ui';
+import { spaceBackgroundAsset } from '../couple-journal/CouplePair';
 
 export type CoupleOutfitDraft = {
   male: StudioAvatarLook;
@@ -41,6 +42,7 @@ function sameLook(left: StudioAvatarLook, right: StudioAvatarLook) {
 }
 
 const avatarBackgrounds = [
+  ['우주 배경', 'space'],
   ['기본 배경', 'transparent'],
   ['분홍 배경', '#FFF0F6'],
   ['보라 배경', '#EFEBFF'],
@@ -68,7 +70,7 @@ export function AvatarDressing({
   const [side, setSide] = useState<AvatarKit>(initialSide);
   const [group, setGroup] = useState<StudioSection>('bang');
   const [mode, setMode] = useState<'avatar' | 'background'>('avatar');
-  const [draftBackground, setDraftBackground] = useState(outfitSet?.background ?? 'transparent');
+  const [draftBackground, setDraftBackground] = useState(outfitSet?.background ?? 'space');
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean }>();
@@ -94,7 +96,7 @@ export function AvatarDressing({
   const lookDirty =
     !sameLook(draft.male, baseline.male) ||
     !sameLook(draft.female, baseline.female) ||
-    draftBackground !== (outfitSet?.background ?? 'transparent');
+    draftBackground !== (outfitSet?.background ?? 'space');
   const choices = group === 'brow' ? [{ id: null, label: '선택 안 함', thumb: undefined }, ...options] : options;
 
   function showOpeningOption(option: OpeningOption | undefined) {
@@ -265,29 +267,51 @@ export function AvatarDressing({
               </Pressable>
             ))}
           </View>
-          <View style={[styles.figures, !columns && styles.referenceFigures, { backgroundColor: draftBackground }]}>
-            {(['male', 'female'] as const).map((target) => {
-              const selected = side === target;
-              return (
-                <Pressable
-                  key={target}
-                  accessibilityRole="button"
-                  accessibilityLabel={target === 'male' ? '남자 캐릭터 선택' : '여자 캐릭터 선택'}
-                  accessibilityState={{ selected }}
-                  onPress={() => selectKit(target)}
-                  style={[
-                    styles.figureSlot,
-                    { width: figureWidth, aspectRatio: studioWidth / studioHeight },
-                    !selected && styles.companion,
-                    selected && styles.figureActive,
-                  ]}
-                  testID={selected ? 'mannequin' : `mannequin-${target}`}
-                >
-                  <StudioAvatar look={draft[target]} svgRef={selected ? preview : undefined} />
-                </Pressable>
-              );
-            })}
-          </View>
+          {mode === 'background' && draftBackground === 'space' ? (
+            <View style={[styles.spaceStagePreview, { width: Math.min(width - 40, 360), aspectRatio: 1024 / 535 }]}>
+              <Image source={spaceBackgroundAsset} resizeMode="contain" style={styles.spacePreviewBg} />
+              <View style={styles.spaceStagePair}>
+                {(['male', 'female'] as const).map((target) => (
+                  <View
+                    key={target}
+                    style={{ width: '25.5%', aspectRatio: studioWidth / studioHeight }}
+                  >
+                    <StudioAvatar look={draft[target]} opaqueBackdrop />
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : (
+            <View
+              style={[
+                styles.figures,
+                !columns && styles.referenceFigures,
+                mode === 'background' && draftBackground !== 'space' && { backgroundColor: draftBackground },
+              ]}
+            >
+              {(['male', 'female'] as const).map((target) => {
+                const selected = side === target;
+                return (
+                  <Pressable
+                    key={target}
+                    accessibilityRole="button"
+                    accessibilityLabel={target === 'male' ? '남자 캐릭터 선택' : '여자 캐릭터 선택'}
+                    accessibilityState={{ selected }}
+                    onPress={() => selectKit(target)}
+                    style={[
+                      styles.figureSlot,
+                      { width: figureWidth, aspectRatio: studioWidth / studioHeight },
+                      !selected && styles.companion,
+                      selected && styles.figureActive,
+                    ]}
+                    testID={selected ? 'mannequin' : `mannequin-${target}`}
+                  >
+                    <StudioAvatar look={draft[target]} svgRef={selected ? preview : undefined} />
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
           {!shortPortrait && mode === 'avatar' && <View style={styles.referencePicker}>{kitPicker}</View>}
           {shortPortrait && (
             <View style={styles.previewBarCompact}>
@@ -309,8 +333,18 @@ export function AvatarDressing({
                 onPress={() => setDraftBackground(value)}
                 style={styles.backgroundTarget}
               >
-                <View style={[styles.backgroundSwatch, { backgroundColor: value }, draftBackground === value && styles.selected]}>
-                  {draftBackground === value && <Check size={17} color={colors.primary} />}
+                <View
+                  style={[
+                    styles.backgroundSwatch,
+                    { backgroundColor: value === 'space' ? colors.white : value },
+                    draftBackground === value && styles.selected,
+                  ]}
+                >
+                  {draftBackground === value ? (
+                    <Check size={17} color={colors.primary} />
+                  ) : value === 'space' ? (
+                    <Sparkles size={15} color={colors.subInk} />
+                  ) : null}
                 </View>
               </Pressable>
             ))}
@@ -425,7 +459,10 @@ const styles = StyleSheet.create({
   previewColumn: { width: '39%', marginBottom: 6 },
   previewCompact: { flexDirection: 'row', paddingHorizontal: 8 },
   previewBarCompact: { flex: 1, justifyContent: 'center', gap: 4 },
-  figures: { flexDirection: 'row', gap: 8, alignItems: 'center', borderRadius: 16, padding: 6 },
+  figures: { position: 'relative', flexDirection: 'row', gap: 8, alignItems: 'center', borderRadius: 16, padding: 6, overflow: 'hidden' },
+  spaceStagePreview: { position: 'relative', alignSelf: 'center', justifyContent: 'flex-end', alignItems: 'center', borderRadius: 16, overflow: 'hidden', marginVertical: 4 },
+  spaceStagePair: { position: 'absolute', left: 0, right: 0, bottom: '19%', flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end', gap: 8 },
+  spacePreviewBg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   referenceFigures: { gap: 20, justifyContent: 'center' },
   referencePicker: { alignItems: 'center', marginTop: 4, marginBottom: 6 },
   figureSlot: { borderRadius: 14, borderWidth: 2, borderColor: 'transparent', padding: 2 },

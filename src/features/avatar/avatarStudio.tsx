@@ -1,5 +1,5 @@
 import { useId, type Ref } from 'react';
-import Svg, { Defs, G, Image, Mask, Path } from 'react-native-svg';
+import Svg, { Defs, Ellipse, G, Image, Mask, Path, Rect } from 'react-native-svg';
 import type { AvatarKit, StudioAvatarLook } from '../../shared/domain/model';
 
 export const studioWidth = 1080;
@@ -77,7 +77,17 @@ function Cutout({ id, tile }: { id: string; tile: Tile }) {
   );
 }
 
-export function StudioAvatar({ look, small, svgRef }: { look: StudioAvatarLook; small?: boolean; svgRef?: Ref<Svg> }) {
+export function StudioAvatar({
+  look,
+  small,
+  opaqueBackdrop = false,
+  svgRef,
+}: {
+  look: StudioAvatarLook;
+  small?: boolean;
+  opaqueBackdrop?: boolean;
+  svgRef?: Ref<Svg>;
+}) {
   const instance = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const id = (section: StudioSection) => `studio-${instance}-${section}`;
   const useMask = (section: StudioSection) => `url(#${id(section)})`;
@@ -117,6 +127,21 @@ export function StudioAvatar({ look, small, svgRef }: { look: StudioAvatarLook; 
         {bottom?.mask && <Cutout id={id('bottom')} tile={bottom.mask} />}
         {top?.mask && <Cutout id={id('top')} tile={top.mask} />}
       </Defs>
+      {opaqueBackdrop && (
+        <G fill="#FFFFFF">
+          {kit === 'male' ? (
+            <>
+              <Ellipse cx={505} cy={475} rx={290} ry={245} />
+              <Rect x={345} y={730} width={380} height={445} rx={85} />
+            </>
+          ) : (
+            <>
+              <Ellipse cx={515} cy={530} rx={245} ry={210} />
+              <Rect x={365} y={760} width={335} height={375} rx={80} />
+            </>
+          )}
+        </G>
+      )}
       <G mask={masked('top', top)}>
         <G mask={masked('bottom', bottom)}>
           <Layer tile={catalog.body} />
