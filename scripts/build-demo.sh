@@ -37,10 +37,39 @@ mkdir -p "$artifacts"
 
 if [[ "$platform" == android ]]; then
   abis=${DAYTWO_ANDROID_ABIS:-arm64-v8a}
-  (cd android && ./gradlew --no-daemon "-PreactNativeArchitectures=$abis" :app:assembleRelease)
+  node -e '
+    const fs = require("fs");
+    const file = "android/gradle.properties";
+    const updates = {
+      "org.gradle.jvmargs": "-Xmx4096m -XX:MaxMetaspaceSize=1024m",
+      "android.enableMinifyInReleaseBuilds": "true",
+      "android.enableShrinkResourcesInReleaseBuilds": "true",
+      "android.enablePngCrunchInReleaseBuilds": "true",
+      "android.enableBundleCompression": "true",
+      "expo.useLegacyPackaging": "true",
+      "expo.gif.enabled": "false",
+    };
+    const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
+    const seen = new Set();
+    const next = lines.map((line) => {
+      const m = line.match(/^([A-Za-z0-9_.-]+)=/);
+      if (m && Object.prototype.hasOwnProperty.call(updates, m[1])) {
+        seen.add(m[1]);
+        return `${m[1]}=${updates[m[1]]}`;
+      }
+      return line;
+    });
+    for (const [k, v] of Object.entries(updates)) {
+      if (!seen.has(k)) next.push(`${k}=${v}`);
+    }
+    fs.writeFileSync(file, next.join("\n") + "\n");
+  '
+  (cd android && ./gradlew --no-daemon \
+    "-PreactNativeArchitectures=$abis" \
+    :app:assembleRelease)
   mkdir -p "$artifacts/android"
   cp android/app/build/outputs/apk/release/app-release.apk "$stage/daytwo-demo.apk"
-  zip -q -j "$stage/daytwo-demo.apk.zip" "$stage/daytwo-demo.apk"
+  zip -9 -q -j "$stage/daytwo-demo.apk.zip" "$stage/daytwo-demo.apk"
   unzip -tq "$stage/daytwo-demo.apk.zip"
   cp "$stage/daytwo-demo.apk.zip" "$artifacts/android/daytwo-demo.apk.zip.new"
   mv "$artifacts/android/daytwo-demo.apk.zip.new" "$artifacts/android/daytwo-demo.apk.zip"

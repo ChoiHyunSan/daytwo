@@ -57,6 +57,33 @@ fi
 
 cd "$build_dir"
 ./node_modules/.bin/expo prebuild --platform android --no-install --clean
+node -e '
+  const fs = require("fs");
+  const file = "android/gradle.properties";
+  const updates = {
+    "org.gradle.jvmargs": "-Xmx4096m -XX:MaxMetaspaceSize=1024m",
+    "android.enableMinifyInReleaseBuilds": "true",
+    "android.enableShrinkResourcesInReleaseBuilds": "true",
+    "android.enablePngCrunchInReleaseBuilds": "true",
+    "android.enableBundleCompression": "true",
+    "expo.useLegacyPackaging": "true",
+    "expo.gif.enabled": "false",
+  };
+  const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
+  const seen = new Set();
+  const next = lines.map((line) => {
+    const m = line.match(/^([A-Za-z0-9_.-]+)=/);
+    if (m && Object.prototype.hasOwnProperty.call(updates, m[1])) {
+      seen.add(m[1]);
+      return `${m[1]}=${updates[m[1]]}`;
+    }
+    return line;
+  });
+  for (const [k, v] of Object.entries(updates)) {
+    if (!seen.has(k)) next.push(`${k}=${v}`);
+  }
+  fs.writeFileSync(file, next.join("\n") + "\n");
+'
 
 gradle_args=(
   --no-daemon
