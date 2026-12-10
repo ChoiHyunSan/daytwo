@@ -1,0 +1,261 @@
+{
+  "width": 1080,
+  "height": 1337,
+  "faces": [
+    "face-01"
+  ],
+  "defaults": {
+    "shortHair": {
+      "bang": "male-bang-01",
+      "side": "male-side-01",
+      "eye": "male-eye-01",
+      "brow": null,
+      "mouth": "male-mouth-02",
+      "top": "male-top-01",
+      "bottom": "male-bottom-01"
+    }
+  },
+  "groups": {
+    "bang": [
+      {
+        "id": "male-bang-01",
+        "label": "앞머리 1"
+      },
+      {
+        "id": "male-bang-02",
+        "label": "앞머리 2"
+      },
+      {
+        "id": "male-bang-03",
+        "label": "앞머리 3"
+      },
+      {
+        "id": "male-bang-04",
+        "label": "앞머리 4"
+      },
+      {
+        "id": "male-bang-05",
+        "label": "앞머리 5"
+      },
+      {
+        "id": "male-bang-06",
+        "label": "앞머리 6"
+      },
+      {
+        "id": "male-bang-07",
+        "label": "앞머리 7"
+      },
+      {
+        "id": "male-bang-08",
+        "label": "앞머리 8"
+      },
+      {
+        "id": "male-bang-09",
+        "label": "앞머리 9"
+      },
+      {
+        "id": "male-bang-10",
+        "label": "앞머리 10"
+      }
+    ],
+    "side": [
+      {
+        "id": "male-side-01",
+        "label": "옆머리 1",
+        "face": "face-01"
+      },
+      {
+        "id": "male-side-02",
+        "label": "옆머리 2",
+        "face": "face-01"
+      },
+      {
+        "id": "male-side-03",
+        "label": "옆머리 3",
+        "face": "face-01"
+      },
+      {
+        "id": "male-side-04",
+        "label": "옆머리 4",
+        "face": "face-01"
+      },
+      {
+        "id": "male-side-05",
+        "label": "옆머리 5",
+        "face": "face-01"
+      },
+      {
+        "id": "male-side-06",
+        "label": "옆머리 6",
+        "face": "face-01"
+      },
+      {
+        "id": "male-side-07",
+        "label": "옆머리 7",
+        "face": "face-01"
+      }
+    ],
+    "eye": [
+      {
+        "id": "male-eye-01",
+        "label": "눈 1"
+      },
+      {
+        "id": "male-eye-02",
+        "label": "눈 2"
+      },
+      {
+        "id": "male-eye-03",
+        "label": "눈 3"
+      },
+      {
+        "id": "male-eye-04",
+        "label": "눈 4"
+      },
+      {
+        "id": "male-eye-05",
+        "label": "눈 5"
+      },
+      {
+        "id": "male-eye-06",
+        "label": "눈 6"
+      },
+      {
+        "id": "male-eye-07",
+        "label": "눈 7"
+      }
+    ],
+    "brow": [
+      {
+        "id": "male-brow-01",
+        "label": "눈썹 1"
+      },
+      {
+        "id": "male-brow-02",
+        "label": "눈썹 2"
+      },
+      {
+        "id": "male-brow-03",
+        "label": "눈썹 3"
+      },
+      {
+        "id": "male-brow-04",
+        "label": "눈썹 4"
+      }
+    ],
+    "mouth": [
+      {
+        "id": "male-mouth-01",
+        "label": "입 1"
+      },
+      {
+        "id": "male-mouth-02",
+        "label": "입 2"
+      },
+      {
+        "id": "male-mouth-03",
+        "label": "입 3"
+      },
+      {
+        "id": "male-mouth-04",
+        "label": "입 4"
+      },
+      {
+        "id": "male-mouth-05",
+        "label": "입 5"
+      },
+      {
+        "id": "male-mouth-06",
+        "label": "입 6"
+      },
+      {
+        "id": "male-mouth-07",
+        "label": "입 7"
+      },
+      {
+        "id": "male-mouth-08",
+        "label": "입 8"
+      }
+    ],
+    "top": [
+      {
+        "id": "male-top-01",
+        "label": "상의 1"
+      },
+      {
+        "id": "male-top-02",
+        "label": "상의 2"
+      },
+      {
+        "id": "male-top-03",
+        "label": "상의 3"
+      },
+      {
+        "id": "male-top-04",
+        "label": "상의 4"
+      },
+      {
+        "id": "male-top-05",
+        "label": "상의 5"
+      },
+      {
+        "id": "male-top-06",
+        "label": "상의 6"
+      },
+      {
+        "id": "male-top-07",
+        "label": "상의 7"
+      },
+      {
+        "id": "male-top-08",
+        "label": "상의 8"
+      },
+      {
+        "id": "male-top-09",
+        "label": "상의 9"
+      },
+      {
+        "id": "male-top-10",
+        "label": "상의 10"
+      },
+      {
+        "id": "male-top-11",
+        "label": "상의 11"
+      },
+      {
+        "id": "male-top-12",
+        "label": "상의 12"
+      },
+      {
+        "id": "male-top-13",
+        "label": "상의 13"
+      }
+    ],
+    "bottom": [
+      {
+        "id": "male-bottom-01",
+        "label": "하의 1"
+      },
+      {
+        "id": "male-bottom-02",
+        "label": "하의 2"
+      },
+      {
+        "id": "male-bottom-03",
+        "label": "하의 3"
+      },
+      {
+        "id": "male-bottom-04",
+        "label": "하의 4"
+      },
+      {
+        "id": "male-bottom-05",
+        "label": "하의 5"
+      },
+      {
+        "id": "male-bottom-06",
+        "label": "하의 6"
+      }
+    ]
+  }
+}

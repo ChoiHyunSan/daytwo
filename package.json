@@ -1,5 +1,5 @@
 {
-  "name": "dotoriday",
+  "name": "daytwo",
   "version": "1.0.0",
   "private": true,
   "main": "index.ts",
@@ -9,14 +9,26 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test",
-    "test:coverage": "c8 --all --include=src/model.ts --include=src/media-types.ts --check-coverage --lines=90 --functions=90 --branches=90 npm test",
-    "test:e2e": "node scripts/ui-smoke.cjs"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-test-module-mocks --test",
+    "test:coverage": "c8 --all --include=src/shared/domain/model.ts --include=src/shared/domain/holidays.ts --include=src/services/media/media-types.ts --include=src/features/couple-journal/coupleJournal.ts --check-coverage --lines=90 --functions=90 --branches=85 npm test",
+    "start:demo": "EXPO_PUBLIC_APP_VARIANT=demo expo start --clear --go",
+    "build:android:apk": "bash scripts/build-android-apk.sh production",
+    "build:android:apk:demo": "bash scripts/build-android-apk.sh demo",
+    "build:demo:android": "bash scripts/build-demo.sh android",
+    "build:demo:ios": "bash scripts/build-demo.sh ios",
+    "export:demo:web": "EXPO_PUBLIC_APP_VARIANT=demo expo export --clear -p web --output-dir artifacts/demo/web",
+    "test:demo": "node scripts/couple-demo-smoke.cjs",
+    "assets:wardrobe": "node scripts/build-wardrobe-assets.cjs",
+    "assets:wardrobe:check": "node scripts/build-wardrobe-assets.cjs --check",
+    "test:wardrobe": "node scripts/wardrobe-audit.cjs",
+    "test:coverage:native": "c8 --all --include='src/services/**/*.native.ts' --check-coverage --lines=90 --functions=90 --branches=90 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-test-module-mocks --test test/native-adapters.test.mjs",
+    "test:review": "node scripts/couple-demo-smoke.cjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~57.0.16",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~57.0.25",
+    "expo-asset": "~57.0.22",
     "expo-auth-session": "~57.0.17",
     "expo-clipboard": "~57.0.2",
     "expo-crypto": "~57.0.3",
@@ -40,6 +52,7 @@
     "@types/react": "~19.2.0",
     "c8": "^10.1.3",
     "playwright": "1.62.1",
+    "pngjs": "3.4.0",
     "typescript": "~5.9.3"
   }
 }

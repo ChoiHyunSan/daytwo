@@ -1,0 +1,362 @@
+{
+  "width": 1080,
+  "height": 1337,
+  "faces": [
+    "face-01",
+    "face-02"
+  ],
+  "defaults": {
+    "shortHair": {
+      "bang": "bang-01",
+      "side": "side-09",
+      "eye": "eye-02",
+      "brow": "brow-01",
+      "mouth": "mouth-01",
+      "top": "top-01",
+      "bottom": "bottom-01"
+    },
+    "longHair": {
+      "bang": "bang-01",
+      "side": "side-04",
+      "eye": "eye-02",
+      "brow": "brow-01",
+      "mouth": "mouth-01",
+      "top": "top-01",
+      "bottom": "bottom-06"
+    }
+  },
+  "groups": {
+    "bang": [
+      {
+        "id": "bang-01",
+        "label": "앞머리 1"
+      },
+      {
+        "id": "bang-02",
+        "label": "앞머리 2"
+      },
+      {
+        "id": "bang-03",
+        "label": "앞머리 3"
+      },
+      {
+        "id": "bang-04",
+        "label": "앞머리 4"
+      },
+      {
+        "id": "bang-05",
+        "label": "앞머리 5"
+      },
+      {
+        "id": "bang-06",
+        "label": "앞머리 6"
+      },
+      {
+        "id": "bang-07",
+        "label": "앞머리 7"
+      },
+      {
+        "id": "bang-08",
+        "label": "앞머리 8"
+      },
+      {
+        "id": "bang-09",
+        "label": "앞머리 9"
+      }
+    ],
+    "side": [
+      {
+        "id": "side-01",
+        "label": "긴머리1",
+        "face": "face-01"
+      },
+      {
+        "id": "side-02",
+        "label": "긴머리2",
+        "face": "face-01"
+      },
+      {
+        "id": "side-03",
+        "label": "긴머리3",
+        "face": "face-01"
+      },
+      {
+        "id": "side-04",
+        "label": "단발머리1",
+        "face": "face-01"
+      },
+      {
+        "id": "side-05",
+        "label": "단발머리2",
+        "face": "face-01"
+      },
+      {
+        "id": "side-06",
+        "label": "단발머리3",
+        "face": "face-01"
+      },
+      {
+        "id": "side-07",
+        "label": "단발머리4",
+        "face": "face-01"
+      },
+      {
+        "id": "side-08",
+        "label": "단발머리5",
+        "face": "face-01"
+      },
+      {
+        "id": "side-09",
+        "label": "숏컷",
+        "face": "face-01"
+      },
+      {
+        "id": "side-10",
+        "label": "옆머리2-1",
+        "face": "face-02"
+      },
+      {
+        "id": "side-11",
+        "label": "옆머리2-2",
+        "face": "face-02"
+      },
+      {
+        "id": "side-12",
+        "label": "옆머리2-3",
+        "face": "face-02"
+      },
+      {
+        "id": "side-13",
+        "label": "옆머리2-4",
+        "face": "face-02"
+      },
+      {
+        "id": "side-14",
+        "label": "옆머리2-5",
+        "face": "face-02"
+      },
+      {
+        "id": "side-15",
+        "label": "옆머리2-6",
+        "face": "face-02"
+      },
+      {
+        "id": "side-16",
+        "label": "옆머리2-7",
+        "face": "face-02"
+      },
+      {
+        "id": "side-17",
+        "label": "옆머리2-8",
+        "face": "face-02"
+      },
+      {
+        "id": "side-18",
+        "label": "옆머리2-9",
+        "face": "face-02"
+      }
+    ],
+    "eye": [
+      {
+        "id": "eye-01",
+        "label": "눈 1"
+      },
+      {
+        "id": "eye-02",
+        "label": "눈 2"
+      },
+      {
+        "id": "eye-03",
+        "label": "눈 3"
+      },
+      {
+        "id": "eye-04",
+        "label": "눈 4"
+      },
+      {
+        "id": "eye-05",
+        "label": "눈 5"
+      },
+      {
+        "id": "eye-06",
+        "label": "눈 6"
+      },
+      {
+        "id": "eye-07",
+        "label": "눈 7"
+      },
+      {
+        "id": "eye-08",
+        "label": "눈 8"
+      }
+    ],
+    "brow": [
+      {
+        "id": "brow-01",
+        "label": "눈썹 1"
+      },
+      {
+        "id": "brow-02",
+        "label": "눈썹 2"
+      },
+      {
+        "id": "brow-03",
+        "label": "눈썹 3"
+      },
+      {
+        "id": "brow-04",
+        "label": "눈썹 4"
+      },
+      {
+        "id": "brow-05",
+        "label": "눈썹 5"
+      }
+    ],
+    "mouth": [
+      {
+        "id": "mouth-01",
+        "label": "입 1"
+      },
+      {
+        "id": "mouth-02",
+        "label": "입 10"
+      },
+      {
+        "id": "mouth-03",
+        "label": "입 11"
+      },
+      {
+        "id": "mouth-04",
+        "label": "입 12"
+      },
+      {
+        "id": "mouth-05",
+        "label": "입 13"
+      },
+      {
+        "id": "mouth-06",
+        "label": "입 2"
+      },
+      {
+        "id": "mouth-07",
+        "label": "입 3"
+      },
+      {
+        "id": "mouth-08",
+        "label": "입 4"
+      },
+      {
+        "id": "mouth-09",
+        "label": "입 5"
+      },
+      {
+        "id": "mouth-10",
+        "label": "입 6"
+      },
+      {
+        "id": "mouth-11",
+        "label": "입 7"
+      },
+      {
+        "id": "mouth-12",
+        "label": "입 8"
+      },
+      {
+        "id": "mouth-13",
+        "label": "입 9"
+      }
+    ],
+    "top": [
+      {
+        "id": "top-01",
+        "label": "가디건"
+      },
+      {
+        "id": "top-02",
+        "label": "가디건2"
+      },
+      {
+        "id": "top-03",
+        "label": "니트"
+      },
+      {
+        "id": "top-04",
+        "label": "상의1"
+      },
+      {
+        "id": "top-05",
+        "label": "상의2"
+      },
+      {
+        "id": "top-06",
+        "label": "상의3"
+      },
+      {
+        "id": "top-07",
+        "label": "상의4"
+      },
+      {
+        "id": "top-08",
+        "label": "아우터1"
+      },
+      {
+        "id": "top-09",
+        "label": "아우터2"
+      },
+      {
+        "id": "top-10",
+        "label": "카라티"
+      },
+      {
+        "id": "top-11",
+        "label": "카라티2"
+      },
+      {
+        "id": "top-12",
+        "label": "후드집업"
+      },
+      {
+        "id": "top-13",
+        "label": "후드티"
+      }
+    ],
+    "bottom": [
+      {
+        "id": "bottom-01",
+        "label": "바지 1"
+      },
+      {
+        "id": "bottom-02",
+        "label": "바지 15"
+      },
+      {
+        "id": "bottom-03",
+        "label": "바지 2"
+      },
+      {
+        "id": "bottom-04",
+        "label": "바지 3"
+      },
+      {
+        "id": "bottom-05",
+        "label": "바지 4"
+      },
+      {
+        "id": "bottom-06",
+        "label": "치마 1"
+      },
+      {
+        "id": "bottom-07",
+        "label": "치마 2"
+      },
+      {
+        "id": "bottom-08",
+        "label": "치마 3"
+      },
+      {
+        "id": "bottom-09",
+        "label": "치마 4"
+      }
+    ]
+  }
+}

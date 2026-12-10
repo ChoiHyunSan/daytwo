@@ -1,0 +1,457 @@
+import { localDate, makeDaylogDraft, plusDays, type AvatarLook, type DaylogEntry } from '../../shared/domain/model';
+
+export type PersonIndex = 0 | 1;
+export type MemoOwner = PersonIndex | 2;
+export type WidgetSize = 'sm' | 'md' | 'lg';
+export type SearchScope = 'calendar' | 'photos';
+
+export const scheduleOwners = ['내 일정', '파트너 일정', '공통 일정'] as const;
+
+export const symbolPalette = [
+  { label: '분홍색', fill: '#FFDFED', ink: '#AD2756' },
+  { label: '보라색', fill: '#E0DFFF', ink: '#4C48AF' },
+  { label: '초록색', fill: '#CFEFCE', ink: '#267422' },
+  { label: '노란색', fill: '#FFF2C5', ink: '#775600' },
+  { label: '빨간색', fill: '#FFBDBD', ink: '#923738' },
+  { label: '하늘색', fill: '#CDFAFF', ink: '#146875' },
+] as const;
+
+export const memoBackgrounds = [
+  { label: '흰색', value: '#FFFFFF' },
+  { label: '크림', value: '#FFFBEE' },
+  { label: '민트', value: '#F6FFF5' },
+  { label: '분홍', value: '#FFF5F9' },
+  { label: '라벤더', value: '#F4F2FF' },
+] as const;
+export type MemoBackground = typeof memoBackgrounds[number]['value'];
+
+export type SymbolColors = [number, number, number];
+// 0: 현산(보라색), 1: 기연(분홍색), 2: 함께(초록색) — Figma 프로필 1·2 및 데이로그 4 기준
+export const defaultSymbolColors: SymbolColors = [1, 0, 2];
+
+export type HomeLayout = {
+  showFeed: boolean;
+};
+export const defaultHomeLayout: HomeLayout = {
+  showFeed: true,
+};
+
+export type MemoCheckItem = {
+  id: string;
+  text: string;
+  done: boolean;
+};
+
+export type MemoNote = {
+  id: string;
+  title: string;
+  body: string;
+  owner: MemoOwner;
+  pinned: boolean;
+  collapsed?: boolean;
+  size: WidgetSize;
+  order: number;
+  background: MemoBackground;
+  checklist: boolean;
+  items: MemoCheckItem[];
+  images: string[];
+  bold?: boolean;
+  underline?: boolean;
+  italic?: boolean;
+  fontSize?: number;
+};
+
+export type Schedule = {
+  id: string;
+  title: string;
+  date: string;
+  endDate: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  note: string;
+  location?: string;
+  reminder: boolean;
+  owner: 0 | 1 | 2;
+};
+
+export type PhotoComment = {
+  id: string;
+  author: PersonIndex;
+  note: string;
+};
+
+export type CoupleJournal = {
+  name: string;
+  firstDay: string;
+  includeFirstDay: boolean;
+  anniversaryReminder: boolean;
+  names: [string, string];
+  bubbles: [string, string];
+  active: PersonIndex;
+  looks: Partial<Record<PersonIndex, AvatarLook>>;
+  backgrounds: Partial<Record<PersonIndex, string>>;
+  records: DaylogEntry[];
+  authors: Record<string, PersonIndex>;
+  comments: Record<string, PhotoComment[]>;
+  media: Record<string, string>;
+  memos: MemoNote[];
+  symbolColors: SymbolColors;
+  searchHistory: Partial<Record<SearchScope, string[]>>;
+  homeLayout: HomeLayout;
+  schedules: Schedule[];
+};
+
+export const bubbleMaxLength = 20;
+export const demoNames: readonly [string, string] = ['현산', '기연'];
+
+export const emptyCoupleJournal: CoupleJournal = {
+  name: '',
+  firstDay: '',
+  includeFirstDay: true,
+  anniversaryReminder: false,
+  names: ['', ''],
+  bubbles: ['', ''],
+  active: 1,
+  looks: {},
+  backgrounds: {},
+  records: [],
+  authors: {},
+  comments: {},
+  media: {},
+  memos: [],
+  symbolColors: [...defaultSymbolColors],
+  searchHistory: {},
+  homeLayout: { ...defaultHomeLayout },
+  schedules: [],
+};
+
+export function makeSchedule(date: string): Schedule {
+  return {
+    id: '',
+    title: '',
+    date,
+    endDate: date,
+    start: '18:00',
+    end: '19:00',
+    allDay: false,
+    note: '',
+    location: '',
+    reminder: false,
+    owner: 2,
+  };
+}
+
+export function makeMemoDraft(owner: MemoOwner, order: number): MemoNote {
+  return {
+    id: '',
+    title: '',
+    body: '',
+    owner,
+    pinned: false,
+    collapsed: false,
+    size: 'md',
+    order,
+    background: '#FFFFFF',
+    checklist: false,
+    items: [],
+    images: [],
+    bold: false,
+    underline: false,
+    italic: false,
+    fontSize: 15,
+  };
+}
+
+export function nextWidgetSize(size: WidgetSize): WidgetSize {
+  return size === 'sm' ? 'md' : size === 'md' ? 'lg' : 'sm';
+}
+
+export function reorderMemo(memos: MemoNote[], id: string, direction: -1 | 1, filter?: (memo: MemoNote) => boolean): MemoNote[] {
+  const ordered = [...memos].sort((a, b) => a.order - b.order);
+  const subset = filter ? ordered.filter(filter) : ordered;
+  const index = subset.findIndex((item) => item.id === id);
+  const targetIndex = index + direction;
+  if (index < 0 || targetIndex < 0 || targetIndex >= subset.length) return memos;
+  return moveMemoToTarget(ordered, id, subset[targetIndex].id, filter);
+}
+
+export function moveMemoToTarget(
+  memos: MemoNote[],
+  draggedId: string,
+  targetId: string,
+  filter?: (memo: MemoNote) => boolean,
+): MemoNote[] {
+  if (draggedId === targetId) return memos;
+  const ordered = [...memos].sort((a, b) => a.order - b.order);
+  const subset = filter ? ordered.filter(filter) : ordered;
+  const fromIdx = subset.findIndex((item) => item.id === draggedId);
+  const toIdx = subset.findIndex((item) => item.id === targetId);
+  if (fromIdx < 0 || toIdx < 0) return memos;
+  const nextSubset = [...subset];
+  const [moved] = nextSubset.splice(fromIdx, 1);
+  nextSubset.splice(toIdx, 0, moved);
+  const subsetSlotOrders = subset.map((item) => item.order);
+  const updatedOrders = new Map<string, number>();
+  nextSubset.forEach((item, idx) => updatedOrders.set(item.id, subsetSlotOrders[idx]));
+  return ordered
+    .map((item) => (updatedOrders.has(item.id) ? { ...item, order: updatedOrders.get(item.id)! } : item))
+    .sort((a, b) => a.order - b.order)
+    .map((item, idx) => ({ ...item, order: idx }));
+}
+
+export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined): CoupleJournal {
+  if (!raw || typeof raw !== 'object') return { ...emptyCoupleJournal };
+  const names: [string, string] = Array.isArray(raw.names) && raw.names.length === 2
+    ? [String(raw.names[0] ?? ''), String(raw.names[1] ?? '')]
+    : [...emptyCoupleJournal.names];
+  const bubbles: [string, string] = Array.isArray(raw.bubbles) && raw.bubbles.length === 2
+    ? [String(raw.bubbles[0] ?? '').slice(0, bubbleMaxLength), String(raw.bubbles[1] ?? '').slice(0, bubbleMaxLength)]
+    : [...emptyCoupleJournal.bubbles];
+  const memos = Array.isArray(raw.memos)
+    ? raw.memos.map((memo, index): MemoNote => ({
+        id: String(memo.id || `memo-${index}`),
+        title: String(memo.title ?? ''),
+        body: String(memo.body ?? ''),
+        owner: memo.owner === 0 || memo.owner === 1 || memo.owner === 2 ? memo.owner : 2,
+        pinned: Boolean(memo.pinned),
+        collapsed: Boolean(memo.collapsed),
+        size: memo.size === 'sm' || memo.size === 'lg' ? memo.size : 'md',
+        order: typeof memo.order === 'number' ? memo.order : index,
+        background: memoBackgrounds.some((bg) => bg.value === memo.background) ? memo.background : '#FFFFFF',
+        checklist: Boolean(memo.checklist),
+        items: Array.isArray(memo.items) ? memo.items.map((item, i) => ({
+          id: String(item.id || `item-${i}`),
+          text: String(item.text ?? ''),
+          done: Boolean(item.done),
+        })) : [],
+        images: Array.isArray(memo.images) ? memo.images.filter((id): id is string => typeof id === 'string') : [],
+        bold: Boolean(memo.bold),
+        underline: Boolean(memo.underline),
+        italic: Boolean(memo.italic),
+        fontSize: typeof memo.fontSize === 'number' ? memo.fontSize : 15,
+      })).sort((a, b) => a.order - b.order).map((memo, index) => ({ ...memo, order: index }))
+    : [];
+  const symbolColors: SymbolColors = Array.isArray(raw.symbolColors) && raw.symbolColors.length === 3
+    ? [
+        Number.isInteger(raw.symbolColors[0]) ? raw.symbolColors[0] : defaultSymbolColors[0],
+        Number.isInteger(raw.symbolColors[1]) ? raw.symbolColors[1] : defaultSymbolColors[1],
+        Number.isInteger(raw.symbolColors[2]) ? raw.symbolColors[2] : defaultSymbolColors[2],
+      ]
+    : [...defaultSymbolColors];
+  return {
+    ...emptyCoupleJournal,
+    ...raw,
+    names,
+    bubbles,
+    active: raw.active === 0 ? 0 : 1,
+    looks: raw.looks ?? {},
+    backgrounds: raw.backgrounds ?? {},
+    records: Array.isArray(raw.records) ? raw.records : [],
+    authors: raw.authors ?? {},
+    comments: raw.comments ?? {},
+    media: raw.media ?? {},
+    memos,
+    symbolColors,
+    searchHistory: raw.searchHistory ?? {},
+    homeLayout: { showFeed: raw.homeLayout?.showFeed ?? true },
+    schedules: Array.isArray(raw.schedules) ? raw.schedules : [],
+  };
+}
+
+export function seedCoupleJournal(today = localDate()): CoupleJournal {
+  return {
+    ...emptyCoupleJournal,
+    name: '현산 ❤️ 기연',
+    firstDay: plusDays(today, -179),
+    names: [...demoNames],
+    bubbles: ['오늘 하루도 화이팅!', '글자수는 최대 20자가 좋을 것 같아요!'],
+    active: 1,
+    records: [
+      {
+        ...makeDaylogDraft(plusDays(today, -1)),
+        id: 'demo-visit',
+        version: 1,
+        title: '즐거웠던 롯데월드 데이트! 💏 🎠',
+        note: '즐거웠던 롯데월드 데이트! 💏 🎠\n눈치게임 성공해서 여유롭게 기구 탔음 야르~',
+        location: '잠실 롯데월드',
+        mood: 'happy',
+        media: ['sample-carousel', 'sample-evening'],
+      },
+      {
+        ...makeDaylogDraft(today),
+        id: 'demo-climbing',
+        version: 1,
+        title: '깨굴 클라이밍 ㅎㅎ',
+        note: '깨굴 클라이밍 ㅎㅎ\n처음 해봤는데 생각보다 너무 재밌었다!',
+        location: '더클라임',
+        mood: 'happy',
+        media: ['sample-climbing'],
+      },
+      {
+        ...makeDaylogDraft(plusDays(today, -4)),
+        id: 'demo-photo',
+        version: 1,
+        title: '같이 남긴 사진',
+        note: '우리 둘의 사진 한 장.',
+        location: '익선동',
+        media: ['sample-couple'],
+      },
+      {
+        ...makeDaylogDraft(plusDays(today, -6)),
+        id: 'demo-palace',
+        version: 1,
+        title: '경복궁 야간 산책',
+        note: '비 오는 밤에 우산 쓰고 경복궁 구경!',
+        location: '경복궁',
+        media: ['sample-palace'],
+      },
+      {
+        ...makeDaylogDraft(plusDays(today, -7)),
+        id: 'demo-night-walk',
+        version: 1,
+        title: '밤 산책',
+        note: '강아지 인형이랑 같이 걸었던 밤 산책.',
+        location: '한강공원',
+        media: ['sample-night-walk'],
+      },
+    ],
+    authors: {
+      'demo-visit': 1,
+      'demo-climbing': 0,
+      'demo-photo': 1,
+      'demo-palace': 1,
+      'demo-night-walk': 1,
+    },
+    comments: {
+      'demo-visit': [
+        { id: 'demo-comment-1', author: 0, note: '오늘 너무 즐거웠어' },
+        { id: 'demo-comment-2', author: 1, note: '다음에 날 좋을 때 또 가자요 >.<' },
+      ],
+    },
+    media: {
+      'sample-carousel': 'image/jpeg',
+      'sample-couple': 'image/jpeg',
+      'sample-evening': 'image/jpeg',
+      'sample-climbing': 'image/jpeg',
+      'sample-palace': 'image/jpeg',
+      'sample-night-walk': 'image/jpeg',
+    },
+    memos: [
+      {
+        id: 'memo-movies',
+        title: '🍿 보고싶은 영화',
+        body: '',
+        owner: 2,
+        pinned: true,
+        collapsed: false,
+        size: 'md',
+        order: 0,
+        background: '#FFFBEE',
+        checklist: true,
+        items: [
+          { id: 'mv-1', text: '군체', done: false },
+          { id: 'mv-2', text: '어벤져스 둠스데이', done: false },
+          { id: 'mv-3', text: '해리포터 죽음의 성물', done: false },
+          { id: 'mv-4', text: '반지의 제왕', done: true },
+          { id: 'mv-5', text: '백룸', done: true },
+        ],
+        images: [],
+        fontSize: 15,
+      },
+      {
+        id: 'memo-sauce',
+        title: '떡꼬치 소스 😋',
+        body: '-케첩 2큰술, 고추장 1큰술, 설탕 1큰술, 올리고당 1큰술, 간장 0.5큰술\n\n레시피\n떡을 끓는 물에 살짝 데치기\n떡을 꼬치에 끼우기',
+        owner: 2,
+        pinned: true,
+        collapsed: false,
+        size: 'md',
+        order: 1,
+        background: '#F6FFF5',
+        checklist: false,
+        items: [],
+        images: [],
+        fontSize: 15,
+      },
+      {
+        id: 'memo-today',
+        title: '✅ 오늘 할 일',
+        body: '이불 빨래하는 거 잊지말기 !!',
+        owner: 2,
+        pinned: false,
+        collapsed: false,
+        size: 'md',
+        order: 2,
+        background: '#FFFFFF',
+        checklist: true,
+        items: [
+          { id: 'td-1', text: '마트가서 장보기', done: false },
+          { id: 'td-2', text: '데이트 계획 세우기', done: false },
+          { id: 'td-3', text: '이불 빨래 하기', done: false },
+          { id: 'td-4', text: '헬스 PT', done: true },
+        ],
+        images: [],
+        fontSize: 15,
+      },
+      {
+        id: 'memo-shopping',
+        title: '🛒 쇼핑 리스트',
+        body: '',
+        owner: 2,
+        pinned: false,
+        collapsed: false,
+        size: 'md',
+        order: 3,
+        background: '#FFFFFF',
+        checklist: true,
+        items: [
+          { id: 'sh-1', text: '커피머신', done: false },
+          { id: 'sh-2', text: '겨울 아우터', done: false },
+        ],
+        images: [],
+        fontSize: 15,
+      },
+      {
+        id: 'memo-bucket',
+        title: '💪 버킷리스트',
+        body: '',
+        owner: 2,
+        pinned: false,
+        collapsed: true,
+        size: 'sm',
+        order: 4,
+        background: '#FFFFFF',
+        checklist: true,
+        items: [
+          { id: 'bk-1', text: '번지점프 하기', done: false },
+          { id: 'bk-2', text: '유니버셜 스튜디오 가기', done: false },
+        ],
+        images: [],
+        fontSize: 15,
+      },
+      {
+        id: 'memo-routine',
+        title: '헬스 루틴 🏋️',
+        body: '러닝머신 5~10분\n가벼운 스트레칭\n레그프레스 – 15회 × 3세트\n스쿼트 – 12회 × 3세트',
+        owner: 1,
+        pinned: false,
+        collapsed: false,
+        size: 'md',
+        order: 5,
+        background: '#FFFFFF',
+        checklist: false,
+        items: [],
+        images: [],
+        fontSize: 15,
+      },
+    ],
+    schedules: [
+      { ...makeSchedule(plusDays(today, -4)), id: 'schedule-ikseon', title: '익선동 데이트💗', owner: 2, allDay: true, location: '익선동', note: '우사기랑 같이 익선동 카페에 들르기' },
+      { ...makeSchedule(today), id: 'schedule-sinchon', title: '신촌 데이트', owner: 2, allDay: false, start: '18:00', end: '21:00', location: '신촌' },
+      { ...makeSchedule(plusDays(today, 1)), id: 'schedule-osaka', endDate: plusDays(today, 4), title: '일본 오사카 여행', owner: 2, allDay: true, location: '오사카' },
+      { ...makeSchedule(plusDays(today, 2)), id: 'schedule-dinner', title: '회식', owner: 0, allDay: false, start: '19:00', end: '21:30' },
+      { ...makeSchedule(plusDays(today, 6)), id: 'schedule-party', title: '크리스마스 파티', owner: 1, allDay: true },
+    ],
+  };
+}

@@ -14,5 +14,17 @@ coverage/
 *.mobileprovision
 *.p12
 
-# OS metadata
+# OS and IDE metadata
 .DS_Store
+.idea/
+
+# Generated native prebuild folders
+/android
+/ios
+
+# Local demo builds
+artifacts/
+
+# Apple HIG source text is installed locally for design review
+/.agents/skills/apple-design/references/hig/*
+!/.agents/skills/apple-design/references/hig/liquid-glass.md

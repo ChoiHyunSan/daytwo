@@ -1,6 +1,6 @@
 # Git 커밋 컨벤션
 
-도토리데이는 캠툴의 Conventional Commits 규약을 따른다. 커밋 제목을 읽으면
+DayTwo는 캠툴의 Conventional Commits 규약을 따른다. 커밋 제목을 읽으면
 어느 영역에서 어떤 결과를 만들었는지 알 수 있어야 한다.
 
 ## 기본 형식

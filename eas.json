@@ -1,0 +1,17 @@
+{
+  "build": {
+    "demo-android": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "demo" }
+    },
+    "demo-ios-simulator": {
+      "ios": { "simulator": true },
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "demo" }
+    },
+    "demo-ios-device": {
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "demo" }
+    }
+  }
+}
