@@ -176,14 +176,22 @@ export function NameEditor({
       close={close}
       locked={busy}
       dirty={text !== name}
-      footer={
-        <View style={styles.feedback}>
-          {!!error && <Notice text={error} error />}
-          <Button title="저장" disabled={busy} onPress={() => void submit()} />
-        </View>
+      headerLeftIcon={X}
+      headerRight={
+        <IconButton label="이름 저장" icon={Check} disabled={busy} color={colors.ink} onPress={() => void submit()} />
       }
+      footer={error ? <Notice text={error} error /> : undefined}
     >
-      <Field label="이름" value={text} onChangeText={setText} maxLength={30} />
+      <Field
+        label="이름"
+        value={text}
+        onChangeText={(value) => {
+          setText(value);
+          setError('');
+        }}
+        maxLength={30}
+        style={styles.profileInput}
+      />
     </Sheet>
   );
 }
@@ -247,4 +255,10 @@ export function SettingsSheet({
 
 const styles = StyleSheet.create({
   feedback: { gap: 6 },
+  profileInput: {
+    backgroundColor: '#FFF8FA',
+    borderColor: '#5C3042',
+    borderRadius: 16,
+    fontSize: 16,
+  },
 });

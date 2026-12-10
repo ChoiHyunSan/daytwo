@@ -1,4 +1,6 @@
-import { Calendar, ChevronRight, Crop, EyeOff, LayoutGrid, List, SquarePen, Trash2 } from 'lucide-react-native';
+import {
+  ArrowLeftRight, Calendar, ChevronRight, Crop, EyeOff, Heart, HelpCircle, LayoutGrid, List, PenTool, SquarePen, Trash2, User,
+} from 'lucide-react-native';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { DaylogEntry, Mood } from '../../shared/domain/model';
 import { colors, fonts, touchTarget, ui } from '../../shared/ui/ui';
@@ -34,7 +36,7 @@ export function HomeSettingsPopover({
       <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
       <View style={popoverStyles.overlay}>
         <View style={popoverStyles.card}>
-          <Text style={popoverStyles.title}>정렬</Text>
+          <Text style={popoverStyles.title}>설정</Text>
           <MenuOption
             icon={LayoutGrid}
             title="순서 변경"
@@ -75,6 +77,66 @@ export function HomeSettingsPopover({
             title="디데이 설정"
             detail="우리 이름과 처음 만난 날을 변경해요."
             onPress={onOpenRelationship}
+          />
+        </View>
+      </View>
+    </>
+  );
+}
+
+export function HomeProfilePopover({
+  active,
+  onClose,
+  onEditName,
+  onOpenPartnerGallery,
+  onOpenColors,
+  onOpenHelp,
+  onSwitchProfile,
+}: {
+  active: PersonIndex;
+  onClose: () => void;
+  onEditName: () => void;
+  onOpenPartnerGallery: () => void;
+  onOpenColors: () => void;
+  onOpenHelp: () => void;
+  onSwitchProfile: () => void;
+}) {
+  return (
+    <>
+      <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
+      <View style={[popoverStyles.overlay, popoverStyles.overlayLeftOfGear]}>
+        <View style={popoverStyles.card}>
+          <Text style={popoverStyles.title}>내 프로필</Text>
+          <MenuOption
+            icon={User}
+            title="이름 변경"
+            detail="프로필에 표시할 이름을 설정해요."
+            onPress={onEditName}
+          />
+          <MenuOption
+            icon={Heart}
+            title="파트너 데이로그"
+            detail="파트너와 함께한 기록을 확인해요."
+            onPress={onOpenPartnerGallery}
+          />
+          <MenuOption
+            icon={PenTool}
+            title="상징 색상 변경"
+            detail="우리만의 상징 색상을 정해요."
+            onPress={onOpenColors}
+          />
+          <View style={popoverStyles.divider} />
+          <MenuOption
+            icon={HelpCircle}
+            title="문의하기"
+            detail="궁금한 점이나 의견을 남겨요."
+            onPress={onOpenHelp}
+          />
+          <MenuOption
+            icon={ArrowLeftRight}
+            title={active === 1 ? '파트너 프로필로 전환' : '내 프로필로 전환'}
+            detail="다른 프로필 화면으로 전환해요."
+            onPress={onSwitchProfile}
           />
         </View>
       </View>
@@ -153,7 +215,7 @@ export function HomeScreen({
 
   const renderHomeWidget = (memo: MemoNote) => (
     <MemoCard
-      key={memo.id}
+      key={`${memo.id}-${memo.size}-${homeEditMode ?? 'view'}`}
       memo={memo}
       context="home"
       editMode={homeEditMode}

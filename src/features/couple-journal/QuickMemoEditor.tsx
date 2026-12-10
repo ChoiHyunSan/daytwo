@@ -7,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { removeAsset } from '../../services/media/media';
 import { Button, colors, fonts, IconButton, Notice, Sheet, SwitchRow, ui } from '../../shared/ui/ui';
 import {
-  memoBackgrounds, memoTextColors, type MemoBackground, type MemoCheckItem, type MemoNote, type MemoTextColor,
+  memoBackgrounds, memoFontSizes, memoTextColors, type MemoBackground, type MemoCheckItem, type MemoNote, type MemoTextColor,
 } from './coupleJournal';
 import { PhotoMedia } from './CouplePhotos';
 
@@ -37,8 +37,8 @@ export function QuickMemoEditor({
   const [newCatName, setNewCatName] = useState('');
   const [pinned, setPinned] = useState(memo?.pinned ?? false);
   const [background, setBackground] = useState<MemoBackground>(memo?.background ?? '#FFFFFF');
-  const [textColor, setTextColor] = useState<MemoTextColor>(memo?.textColor ?? '#2B2B2B');
-  const [openPalette, setOpenPalette] = useState<'background' | 'text' | null>(null);
+  const [textColor, setTextColor] = useState<MemoTextColor>(memo?.textColor ?? '#000000');
+  const [openMenu, setOpenMenu] = useState<'fontSize' | 'background' | 'text' | null>(null);
   const [checklist, setChecklist] = useState(memo?.checklist ?? false);
   const [items, setItems] = useState<MemoCheckItem[]>(memo?.items ?? []);
   const [images, setImages] = useState<string[]>(memo?.images ?? []);
@@ -61,7 +61,7 @@ export function QuickMemoEditor({
     (category ?? '') !== (memo?.category ?? defaultCategory ?? '') ||
     pinned !== (memo?.pinned ?? false) ||
     background !== (memo?.background ?? '#FFFFFF') ||
-    textColor !== (memo?.textColor ?? '#2B2B2B') ||
+    textColor !== (memo?.textColor ?? '#000000') ||
     checklist !== (memo?.checklist ?? false) ||
     JSON.stringify(items) !== JSON.stringify(memo?.items ?? []) ||
     images.join() !== (memo?.images ?? []).join() ||
@@ -236,8 +236,9 @@ export function QuickMemoEditor({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`글자 크기 ${format.fontSize}`}
-            onPress={() => setFormat((prev) => ({ ...prev, fontSize: prev.fontSize >= 21 ? 13 : prev.fontSize + 2 }))}
-            style={styles.toolBtn}
+            accessibilityState={{ expanded: openMenu === 'fontSize' }}
+            onPress={() => setOpenMenu((prev) => (prev === 'fontSize' ? null : 'fontSize'))}
+            style={[styles.toolBtn, openMenu === 'fontSize' && styles.toolBtnActive]}
           >
             <Text style={styles.fontSizeLabel}>{format.fontSize}▾</Text>
           </Pressable>
@@ -254,12 +255,12 @@ export function QuickMemoEditor({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="위젯 배경 색상"
-            accessibilityState={{ expanded: openPalette === 'background' }}
-            onPress={() => setOpenPalette((prev) => (prev === 'background' ? null : 'background'))}
-            style={[styles.toolBtn, openPalette === 'background' && styles.toolBtnActive]}
+            accessibilityState={{ expanded: openMenu === 'background' }}
+            onPress={() => setOpenMenu((prev) => (prev === 'background' ? null : 'background'))}
+            style={[styles.toolBtn, openMenu === 'background' && styles.toolBtnActive]}
           >
             <View style={styles.bgColorIcon}>
-              <ImageIcon size={19} color={openPalette === 'background' ? colors.primary : colors.ink} strokeWidth={1.8} />
+              <ImageIcon size={19} color={openMenu === 'background' ? colors.primary : colors.ink} strokeWidth={1.8} />
               {background !== '#FFFFFF' && (
                 <View style={[styles.bgColorDot, { backgroundColor: background }]} />
               )}
@@ -268,9 +269,9 @@ export function QuickMemoEditor({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="글씨 색상"
-            accessibilityState={{ expanded: openPalette === 'text' }}
-            onPress={() => setOpenPalette((prev) => (prev === 'text' ? null : 'text'))}
-            style={[styles.toolBtn, openPalette === 'text' && styles.toolBtnActive]}
+            accessibilityState={{ expanded: openMenu === 'text' }}
+            onPress={() => setOpenMenu((prev) => (prev === 'text' ? null : 'text'))}
+            style={[styles.toolBtn, openMenu === 'text' && styles.toolBtnActive]}
           >
             <View style={styles.textColorIcon}>
               <Text style={[styles.textColorGlyph, { color: textColor }]}>T</Text>
@@ -278,18 +279,43 @@ export function QuickMemoEditor({
             </View>
           </Pressable>
         </View>
-        {openPalette !== null && (
+        {openMenu === 'fontSize' && (
+          <View style={styles.fontDropdownAnchor}>
+            <View style={styles.fontDropdown}>
+              {memoFontSizes.map((sz) => {
+                const selected = format.fontSize === sz;
+                return (
+                  <Pressable
+                    key={sz}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`글자 크기 ${sz} 선택`}
+                    accessibilityState={{ checked: selected }}
+                    onPress={() => {
+                      setFormat((prev) => ({ ...prev, fontSize: sz }));
+                      setOpenMenu(null);
+                    }}
+                    style={({ pressed }) => [styles.fontOptionRow, pressed && ui.pressed]}
+                  >
+                    <Text style={[styles.fontOptionText, selected && styles.fontOptionTextActive]}>{sz}</Text>
+                    {selected && <Check size={14} color={colors.active} strokeWidth={2.2} />}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+        {(openMenu === 'background' || openMenu === 'text') && (
           <View style={styles.paletteAnchor}>
             <View
               pointerEvents="none"
               style={[
                 styles.palettePointer,
-                openPalette === 'background' ? styles.palettePointerBg : styles.palettePointerText,
+                openMenu === 'background' ? styles.palettePointerBg : styles.palettePointerText,
               ]}
             />
             <View style={styles.paletteBubble}>
-              {(openPalette === 'background' ? memoBackgrounds : memoTextColors).map((swatch) => {
-                const isBg = openPalette === 'background';
+              {(openMenu === 'background' ? memoBackgrounds : memoTextColors).map((swatch) => {
+                const isBg = openMenu === 'background';
                 const selected = isBg ? swatch.value === background : swatch.value === textColor;
                 return (
                   <Pressable
@@ -298,12 +324,9 @@ export function QuickMemoEditor({
                     accessibilityLabel={isBg ? `위젯 배경 ${swatch.label}` : `글씨 색상 ${swatch.label}`}
                     accessibilityState={{ checked: selected }}
                     onPress={() => {
-                      if (isBg) {
-                        setBackground((prev) => (prev === swatch.value ? '#FFFFFF' : (swatch.value as MemoBackground)));
-                      } else {
-                        setTextColor((prev) => (prev === swatch.value ? '#2B2B2B' : (swatch.value as MemoTextColor)));
-                      }
-                      setOpenPalette(null);
+                      if (isBg) setBackground(swatch.value as MemoBackground);
+                      else setTextColor(swatch.value as MemoTextColor);
+                      setOpenMenu(null);
                     }}
                     style={[styles.swatch, { backgroundColor: swatch.value }]}
                   >
@@ -581,6 +604,38 @@ const styles = StyleSheet.create({
     height: 2.5,
     borderRadius: 1.5,
   },
+  fontDropdownAnchor: {
+    width: '100%',
+    maxWidth: 316,
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  fontDropdown: {
+    width: 72,
+    borderRadius: 12,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: '#DADADA',
+    paddingVertical: 4,
+    boxShadow: '0px 2px 8px rgba(80, 54, 64, 0.1)',
+  },
+  fontOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    height: 26,
+    borderRadius: 6,
+  },
+  fontOptionText: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.ink,
+  },
+  fontOptionTextActive: {
+    fontFamily: fonts.strong,
+    color: colors.active,
+  },
   paletteAnchor: {
     width: '100%',
     maxWidth: 316,
@@ -609,7 +664,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 174,
+    width: 208,
     height: 44,
     gap: 8,
     borderRadius: 18,

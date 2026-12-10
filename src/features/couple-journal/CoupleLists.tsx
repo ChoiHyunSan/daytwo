@@ -352,7 +352,7 @@ export function ScheduleEditor({
         </View>
         <View style={styles.colorTip}>
           <HelpCircle size={15} color={colors.subInk} strokeWidth={1.8} />
-          <Text style={styles.colorTipText}>색상은 [프로필 탭]에서 변경 가능해요.</Text>
+          <Text style={styles.colorTipText}>색상은 [내 프로필]에서 변경 가능해요.</Text>
         </View>
       </View>
 

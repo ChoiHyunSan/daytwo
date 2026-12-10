@@ -1,7 +1,7 @@
-import { Crop, LayoutGrid, Plus, Settings, SquarePen, Star, Trash2, X } from 'lucide-react-native';
+import { Crop, LayoutGrid, Plus, SquarePen, Star, Trash2, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, colors, fonts, IconButton, Sheet, ui, useLayout } from '../../shared/ui/ui';
+import { Button, colors, fonts, ui, useLayout } from '../../shared/ui/ui';
 import { widgetVerticalGap, type MemoNote, type WidgetSize } from './coupleJournal';
 import { DraggableWidgetGrid } from './DraggableWidgetGrid';
 import { MemoCard, type WidgetEditMode } from './MemoCard';
@@ -14,6 +14,8 @@ export function MemoBoard({
   categories,
   selectedCategory,
   setSelectedCategory,
+  menuOpen,
+  setMenuOpen,
   onAddCategory,
   onDeleteCategory,
   onOpenMemo,
@@ -24,12 +26,13 @@ export function MemoBoard({
   onResize,
   onTogglePin,
   onDeleteMemo,
-  close,
 }: {
   memos: MemoNote[];
   categories: string[];
   selectedCategory: string;
   setSelectedCategory: (category: string) => void;
+  menuOpen: boolean;
+  setMenuOpen: (open: boolean) => void;
   onAddCategory: (name: string) => void;
   onDeleteCategory: (name: string) => void;
   onOpenMemo: (memo: MemoNote) => void;
@@ -40,10 +43,8 @@ export function MemoBoard({
   onResize: (memoId: string, size: WidgetSize) => void;
   onTogglePin: (memoId: string) => void;
   onDeleteMemo: (memoId: string) => void;
-  close: () => void;
 }) {
   const { width } = useLayout();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [editMode, setEditMode] = useState<WidgetEditMode>(null);
   const [dragging, setDragging] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<MemoNote>();
@@ -86,7 +87,7 @@ export function MemoBoard({
   function renderCard(memo: MemoNote) {
     return (
       <MemoCard
-        key={memo.id}
+        key={`${memo.id}-${memo.size}-${editMode ?? 'view'}`}
         memo={memo}
         context="board"
         editMode={editMode}
@@ -102,213 +103,220 @@ export function MemoBoard({
   }
 
   return (
-    <Sheet
-      title="메모"
-      fullHeight
-      plainHeader
-      scrollEnabled={!dragging}
-      close={close}
-      headerRight={
-        <IconButton
-          label="메모 위젯 설정"
-          icon={Settings}
-          onPress={() => setMenuOpen((prev) => !prev)}
-        />
-      }
-      overlay={
-        menuOpen ? (
-          <>
-            <Pressable accessible={false} onPress={() => setMenuOpen(false)} style={popoverStyles.backdrop} />
-            <View style={popoverStyles.overlay}>
-              <View style={popoverStyles.card}>
-                <Text style={popoverStyles.title}>정렬</Text>
-                <MenuOption
-                  icon={LayoutGrid}
-                  title="순서 변경"
-                  detail="위젯 순서를 바꿔보세요."
-                  active={editMode === 'reorder'}
-                  onPress={() => selectMenuMode('reorder')}
-                />
-                <MenuOption
-                  icon={Trash2}
-                  title="위젯 삭제"
-                  detail="원하지 않는 위젯을 삭제하세요."
-                  active={editMode === 'delete'}
-                  onPress={() => selectMenuMode('delete')}
-                />
-                <MenuOption
-                  icon={Crop}
-                  title="크기 변경"
-                  detail="위젯 크기를 조절해요."
-                  active={editMode === 'resize'}
-                  onPress={() => selectMenuMode('resize')}
-                />
-                <MenuOption
-                  icon={Star}
-                  title="홈탭 즐겨찾기"
-                  detail="홈 화면에서 바로 확인해요."
-                  active={editMode === 'pin'}
-                  onPress={() => selectMenuMode('pin')}
-                />
-              </View>
+    <View style={styles.root}>
+      {menuOpen && (
+        <>
+          <Pressable accessible={false} onPress={() => setMenuOpen(false)} style={popoverStyles.backdrop} />
+          <View style={popoverStyles.overlay}>
+            <View style={popoverStyles.card}>
+              <Text style={popoverStyles.title}>설정</Text>
+              <MenuOption
+                icon={LayoutGrid}
+                title="순서 변경"
+                detail="위젯 순서를 바꿔보세요."
+                active={editMode === 'reorder'}
+                onPress={() => selectMenuMode('reorder')}
+              />
+              <MenuOption
+                icon={Trash2}
+                title="위젯 삭제"
+                detail="원하지 않는 위젯을 삭제하세요."
+                active={editMode === 'delete'}
+                onPress={() => selectMenuMode('delete')}
+              />
+              <MenuOption
+                icon={Crop}
+                title="크기 변경"
+                detail="위젯 크기를 조절해요."
+                active={editMode === 'resize'}
+                onPress={() => selectMenuMode('resize')}
+              />
+              <MenuOption
+                icon={Star}
+                title="홈탭 즐겨찾기"
+                detail="홈 화면에서 바로 확인해요."
+                active={editMode === 'pin'}
+                onPress={() => selectMenuMode('pin')}
+              />
             </View>
-          </>
-        ) : undefined
-      }
-      footer={
-        <View style={styles.boardFooter}>
-          {editMode ? (
-            <Button title="편집 완료" onPress={() => setEditMode(null)} />
-          ) : (
+          </View>
+        </>
+      )}
+
+      <ScrollView scrollEnabled={!dragging} contentContainerStyle={styles.scrollContent}>
+        <Text accessibilityRole="header" style={styles.screenTitle}>
+          메모
+        </Text>
+
+        <View style={styles.categoryWrap}>
+          <Text style={styles.categoryHeading}>카테고리</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryList}>
+            {(['전체', ...categories]).map((name) => {
+              const selected = activeCategory === name;
+              const isCustom = name !== '전체';
+              return (
+                <View key={name} style={[styles.categoryChip, selected && styles.categoryChipActive]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${name} 카테고리`}
+                    accessibilityState={{ selected }}
+                    onPress={() => setSelectedCategory(name)}
+                    style={styles.categoryChipPress}
+                  >
+                    <Text style={[styles.categoryText, selected && styles.categoryTextActive]}>{name}</Text>
+                  </Pressable>
+                  {isCustom && selected && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${name} 카테고리 삭제`}
+                      onPress={() => {
+                        onDeleteCategory(name);
+                        setSelectedCategory('전체');
+                      }}
+                      style={styles.categoryRemoveBtn}
+                    >
+                      <X size={11} color={colors.primary} strokeWidth={2.2} />
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="카테고리 추가"
+              onPress={() => setAddingCategory((prev) => !prev)}
+              style={({ pressed }) => [styles.addCategoryBtn, pressed && ui.pressed]}
+            >
+              <Plus size={14} color={colors.primary} strokeWidth={2.2} />
+            </Pressable>
+          </ScrollView>
+        </View>
+
+        {addingCategory && (
+          <View style={styles.addCategoryBar}>
+            <TextInput
+              accessibilityLabel="새 카테고리 이름"
+              placeholder="카테고리 이름 (예: 여행, 데이트)"
+              placeholderTextColor={colors.muted}
+              value={newCategoryName}
+              maxLength={20}
+              autoFocus
+              onChangeText={setNewCategoryName}
+              onSubmitEditing={submitCategory}
+              returnKeyType="done"
+              style={styles.addCategoryInput}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="카테고리 저장"
+              onPress={submitCategory}
+              style={({ pressed }) => [styles.donePill, pressed && ui.primaryPressed]}
+            >
+              <Text style={styles.donePillText}>추가</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="카테고리 추가 취소"
+              onPress={() => {
+                setAddingCategory(false);
+                setNewCategoryName('');
+              }}
+              style={styles.cancelChip}
+            >
+              <X size={15} color={colors.muted} />
+            </Pressable>
+          </View>
+        )}
+
+        {editMode && (
+          <View style={styles.editBanner}>
+            <Text style={[ui.label, ui.grow]}>{editModeTitles[editMode]}</Text>
+            <Pressable accessibilityRole="button" onPress={() => setEditMode(null)} style={styles.donePill}>
+              <Text style={styles.donePillText}>완료</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {confirmDelete && (
+          <View style={styles.deleteConfirm}>
+            <Text style={ui.label} numberOfLines={1} ellipsizeMode="tail">
+              ‘{confirmDelete.title || '제목 없는 메모'}’를 삭제할까요?
+            </Text>
+            <View style={styles.deleteConfirmActions}>
+              <Button title="취소" variant="outline" onPress={() => setConfirmDelete(undefined)} />
+              <Button
+                title="삭제"
+                variant="danger"
+                onPress={() => {
+                  onDeleteMemo(confirmDelete.id);
+                  setConfirmDelete(undefined);
+                }}
+              />
+            </View>
+          </View>
+        )}
+
+        {filtered.length === 0 ? (
+          <View style={styles.emptyBoard}>
+            <Text style={ui.muted}>
+              {activeCategory === '전체' ? '아직 등록된 메모가 없어요.' : `‘${activeCategory}’ 카테고리에 메모가 없어요.`}
+            </Text>
             <Button
-              title="메모 추가"
+              title="첫 메모 작성하기"
               icon={SquarePen}
               onPress={() => onCreateMemo(activeCategory === '전체' ? undefined : activeCategory)}
             />
-          )}
-        </View>
-      }
-    >
-      <View style={styles.categoryWrap}>
-        <Text style={styles.categoryHeading}>카테고리</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryList}>
-          {(['전체', ...categories]).map((name) => {
-            const selected = activeCategory === name;
-            const isCustom = name !== '전체';
-            return (
-              <View key={name} style={[styles.categoryChip, selected && styles.categoryChipActive]}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${name} 카테고리`}
-                  accessibilityState={{ selected }}
-                  onPress={() => setSelectedCategory(name)}
-                  style={styles.categoryChipPress}
-                >
-                  <Text style={[styles.categoryText, selected && styles.categoryTextActive]}>{name}</Text>
-                </Pressable>
-                {isCustom && selected && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${name} 카테고리 삭제`}
-                    onPress={() => {
-                      onDeleteCategory(name);
-                      setSelectedCategory('전체');
-                    }}
-                    style={styles.categoryRemoveBtn}
-                  >
-                    <X size={11} color={colors.primary} strokeWidth={2.2} />
-                  </Pressable>
-                )}
-              </View>
-            );
-          })}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="카테고리 추가"
-            onPress={() => setAddingCategory((prev) => !prev)}
-            style={({ pressed }) => [styles.addCategoryBtn, pressed && ui.pressed]}
-          >
-            <Plus size={14} color={colors.primary} strokeWidth={2.2} />
-          </Pressable>
-        </ScrollView>
-      </View>
-
-      {addingCategory && (
-        <View style={styles.addCategoryBar}>
-          <TextInput
-            accessibilityLabel="새 카테고리 이름"
-            placeholder="카테고리 이름 (예: 여행, 데이트)"
-            placeholderTextColor={colors.muted}
-            value={newCategoryName}
-            maxLength={20}
-            autoFocus
-            onChangeText={setNewCategoryName}
-            onSubmitEditing={submitCategory}
-            returnKeyType="done"
-            style={styles.addCategoryInput}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="카테고리 저장"
-            onPress={submitCategory}
-            style={({ pressed }) => [styles.donePill, pressed && ui.primaryPressed]}
-          >
-            <Text style={styles.donePillText}>추가</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="카테고리 추가 취소"
-            onPress={() => {
-              setAddingCategory(false);
-              setNewCategoryName('');
-            }}
-            style={styles.cancelChip}
-          >
-            <X size={15} color={colors.muted} />
-          </Pressable>
-        </View>
-      )}
-
-      {editMode && (
-        <View style={styles.editBanner}>
-          <Text style={[ui.label, ui.grow]}>{editModeTitles[editMode]}</Text>
-          <Pressable accessibilityRole="button" onPress={() => setEditMode(null)} style={styles.donePill}>
-            <Text style={styles.donePillText}>완료</Text>
-          </Pressable>
-        </View>
-      )}
-
-      {confirmDelete && (
-        <View style={styles.deleteConfirm}>
-          <Text style={ui.label} numberOfLines={1} ellipsizeMode="tail">
-            ‘{confirmDelete.title || '제목 없는 메모'}’를 삭제할까요?
-          </Text>
-          <View style={styles.deleteConfirmActions}>
-            <Button title="취소" variant="outline" onPress={() => setConfirmDelete(undefined)} />
-            <Button
-              title="삭제"
-              variant="danger"
-              onPress={() => {
-                onDeleteMemo(confirmDelete.id);
-                setConfirmDelete(undefined);
-              }}
-            />
           </View>
-        </View>
-      )}
-
-      {filtered.length === 0 ? (
-        <View style={styles.emptyBoard}>
-          <Text style={ui.muted}>
-            {activeCategory === '전체' ? '아직 등록된 메모가 없어요.' : `‘${activeCategory}’ 카테고리에 메모가 없어요.`}
-          </Text>
-          <Button
-            title="첫 메모 작성하기"
-            icon={SquarePen}
-            onPress={() => onCreateMemo(activeCategory === '전체' ? undefined : activeCategory)}
+        ) : editMode === 'reorder' ? (
+          <DraggableWidgetGrid
+            items={filtered}
+            twoColumns={twoColumns}
+            renderCard={(memo) => renderCard(memo)}
+            onDrop={(draggedId, targetId) => onDropReorder(draggedId, targetId, activeCategory)}
+            onDragStateChange={setDragging}
           />
-        </View>
-      ) : editMode === 'reorder' ? (
-        <DraggableWidgetGrid
-          items={filtered}
-          twoColumns={twoColumns}
-          renderCard={(memo) => renderCard(memo)}
-          onDrop={(draggedId, targetId) => onDropReorder(draggedId, targetId, activeCategory)}
-          onDragStateChange={setDragging}
-        />
-      ) : twoColumns ? (
-        <View style={styles.masonry}>
-          <View style={styles.column}>{leftColumn.map(renderCard)}</View>
-          <View style={styles.column}>{rightColumn.map(renderCard)}</View>
-        </View>
-      ) : (
-        <View style={styles.column}>{filtered.map(renderCard)}</View>
+        ) : twoColumns ? (
+          <View style={styles.masonry}>
+            <View style={styles.column}>{leftColumn.map(renderCard)}</View>
+            <View style={styles.column}>{rightColumn.map(renderCard)}</View>
+          </View>
+        ) : (
+          <View style={styles.column}>{filtered.map(renderCard)}</View>
+        )}
+      </ScrollView>
+
+      {!editMode && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="메모 추가"
+          onPress={() => onCreateMemo(activeCategory === '전체' ? undefined : activeCategory)}
+          style={({ pressed }) => [styles.fab, pressed && ui.primaryPressed]}
+        >
+          <SquarePen size={24} color={colors.white} strokeWidth={1.9} />
+        </Pressable>
       )}
-    </Sheet>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    position: 'relative',
+  },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 2,
+    paddingBottom: 92,
+    gap: 12,
+  },
+  screenTitle: {
+    fontFamily: fonts.strong,
+    fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: -0.3,
+    color: '#3A3939',
+  },
   categoryWrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -332,7 +340,7 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 19,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: '#C89EB1',
     backgroundColor: colors.white,
     paddingLeft: 12,
     paddingRight: 12,
@@ -363,11 +371,11 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   addCategoryBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E5B8CA',
+    borderColor: '#B75E7D',
     backgroundColor: '#FFF3F8',
     alignItems: 'center',
     justifyContent: 'center',
@@ -447,7 +455,17 @@ const styles = StyleSheet.create({
     paddingVertical: 42,
     gap: 12,
   },
-  boardFooter: {
-    gap: 6,
+  fab: {
+    position: 'absolute',
+    right: 22,
+    bottom: 20,
+    width: 57,
+    height: 57,
+    borderRadius: 29,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0px 4px 12px rgba(179, 40, 89, 0.30)',
+    elevation: 6,
   },
 });

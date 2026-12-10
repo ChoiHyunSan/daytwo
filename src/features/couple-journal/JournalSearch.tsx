@@ -141,11 +141,18 @@ export function JournalSearch({
               제목 ｜ {item.title}
             </Text>
           </View>
-          {!!item.note && item.note !== item.title && (
-            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.resultNote}>
-              메모 ｜ {item.note.replace(/\n+/g, ' ')}
-            </Text>
-          )}
+          {(() => {
+            const cleanTitle = item.title.trim();
+            const cleanNote = (item.note ?? '').trim();
+            const rest = cleanTitle && cleanNote.startsWith(cleanTitle)
+              ? cleanNote.slice(cleanTitle.length).replace(/^\s*\n?/, '').trim()
+              : cleanNote;
+            return rest ? (
+              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.resultNote}>
+                메모 ｜ {rest.replace(/\n+/g, ' ')}
+              </Text>
+            ) : null;
+          })()}
         </Pressable>
       ))}
     </Sheet>

@@ -6,13 +6,12 @@ import { JournalSearch } from './JournalSearch';
 import {
   BubbleEditor, NameEditor, RelationshipEditor, SettingsSheet, SupportDraft,
 } from './JournalSheets';
-import { MemoBoard } from './MemoBoard';
 import { PhotoComposer } from './PhotoComposer';
 import { PhotoDetail } from './PhotoDetail';
 import { QuickMemoEditor } from './QuickMemoEditor';
 import { SymbolColorEditor } from './SymbolColorEditor';
 import type {
-  CoupleJournal, MemoNote, PersonIndex, Schedule, SearchScope, SymbolColors, WidgetSize,
+  CoupleJournal, MemoNote, PersonIndex, Schedule, SearchScope, SymbolColors,
 } from './coupleJournal';
 
 export type Panel =
@@ -20,7 +19,6 @@ export type Panel =
   | 'bubble'
   | 'profile'
   | 'wardrobe'
-  | 'memoBoard'
   | 'memo'
   | 'colors'
   | 'settings'
@@ -39,11 +37,8 @@ export function JournalModalHost({
   setComposing,
   searchScope,
   setSearchScope,
-  memoCategory,
-  setMemoCategory,
   memoDraft,
   memoCreateCategory,
-  memoFromBoard,
   partner,
   currentName,
   symbolColors,
@@ -52,16 +47,9 @@ export function JournalModalHost({
   relativeOwner,
   update,
   onError,
-  onOpenMemoEditor,
   onFocusCalendarDate,
   onOpenAuthor,
-  onToggleMemoItem,
-  onToggleMemoCollapse,
   onAddMemoCategory,
-  onDeleteMemoCategory,
-  onDropReorderMemo,
-  onSetMemoSize,
-  onToggleMemoPin,
   onSaveMemo,
   onDeleteMemo,
   onSaveComment,
@@ -81,11 +69,8 @@ export function JournalModalHost({
   setComposing: (composing?: { entry?: DaylogEntry }) => void;
   searchScope?: SearchScope;
   setSearchScope: (scope?: SearchScope) => void;
-  memoCategory: string;
-  setMemoCategory: (category: string) => void;
   memoDraft?: MemoNote;
   memoCreateCategory?: string;
-  memoFromBoard: boolean;
   partner: PersonIndex;
   currentName: string;
   symbolColors: SymbolColors;
@@ -94,16 +79,9 @@ export function JournalModalHost({
   relativeOwner: (owner: Schedule['owner']) => Schedule['owner'];
   update: (transform: (current: CoupleJournal) => CoupleJournal) => Promise<void>;
   onError: (message: string) => void;
-  onOpenMemoEditor: (memo?: MemoNote, fromBoard?: boolean, category?: string) => void;
   onFocusCalendarDate: (date: string) => void;
   onOpenAuthor: (authorIndex: PersonIndex) => void;
-  onToggleMemoItem: (memoId: string, itemId: string) => void;
-  onToggleMemoCollapse: (memoId: string) => void;
   onAddMemoCategory: (name: string) => void;
-  onDeleteMemoCategory: (name: string) => void;
-  onDropReorderMemo: (draggedId: string, targetId: string, category: string) => void;
-  onSetMemoSize: (memoId: string, size: WidgetSize) => void;
-  onToggleMemoPin: (memoId: string) => void;
   onSaveMemo: (memo: MemoNote, files: Record<string, string>) => Promise<void>;
   onDeleteMemo: (memoId: string) => Promise<void>;
   onSaveComment: (entryId: string, note: string, id?: string) => Promise<void>;
@@ -175,26 +153,6 @@ export function JournalModalHost({
         />
       )}
 
-      {panel === 'memoBoard' && (
-        <MemoBoard
-          memos={data.memos}
-          categories={data.memoCategories ?? []}
-          selectedCategory={memoCategory}
-          setSelectedCategory={setMemoCategory}
-          onAddCategory={onAddMemoCategory}
-          onDeleteCategory={onDeleteMemoCategory}
-          onOpenMemo={(memo) => onOpenMemoEditor(memo, true, memo.category)}
-          onCreateMemo={(category) => onOpenMemoEditor(undefined, true, category)}
-          onToggleItem={onToggleMemoItem}
-          onToggleCollapse={onToggleMemoCollapse}
-          onDropReorder={onDropReorderMemo}
-          onResize={onSetMemoSize}
-          onTogglePin={onToggleMemoPin}
-          onDeleteMemo={(memoId) => void onDeleteMemo(memoId).catch(() => onError('메모를 삭제할 수 없어요.'))}
-          close={() => setPanel(undefined)}
-        />
-      )}
-
       {panel === 'memo' && (
         <QuickMemoEditor
           memo={memoDraft}
@@ -202,7 +160,7 @@ export function JournalModalHost({
           categories={data.memoCategories ?? []}
           media={data.media}
           onAddCategory={onAddMemoCategory}
-          close={() => setPanel(memoFromBoard ? 'memoBoard' : undefined)}
+          close={() => setPanel(undefined)}
           save={onSaveMemo}
           erase={onDeleteMemo}
         />

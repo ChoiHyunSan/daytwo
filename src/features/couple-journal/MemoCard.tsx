@@ -106,18 +106,19 @@ export function MemoCard({
   const visibleItems = sortedItems.slice(0, maxItems);
 
   return (
-    <View style={styles.cardOuter}>
+    <View style={styles.cardOuter} collapsable={false}>
       <View
+        collapsable={false}
         style={[
           styles.card,
           { backgroundColor: memo.background || colors.white, height: currentHeight },
           isCompact && styles.cardCompact,
           editMode && styles.cardEditing,
-          editMode === 'resize' && styles.cardResizeMode,
           liveHeight !== null && styles.cardResizing,
         ]}
       >
         <View
+          collapsable={false}
           pointerEvents={editMode === 'resize' || editMode === 'reorder' ? 'none' : undefined}
           style={[styles.cardInner, isCompact && styles.cardInnerCompact]}
         >
@@ -329,14 +330,8 @@ const styles = StyleSheet.create({
   cardEditing: {
     borderColor: colors.primary,
   },
-  cardResizeMode: {
-    borderBottomWidth: 2.5,
-    borderBottomColor: colors.primary,
-  },
   cardResizing: {
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    boxShadow: '0px 4px 12px rgba(179, 40, 89, 0.18)',
+    borderColor: colors.primary,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -374,7 +369,6 @@ const styles = StyleSheet.create({
   cardBody: {
     flex: 1,
     gap: 1.5,
-    overflow: 'hidden',
   },
   checkRow: {
     flexDirection: 'row',

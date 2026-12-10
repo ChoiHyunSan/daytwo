@@ -10,6 +10,17 @@ import { MenuOption, popoverStyles } from './MenuOption';
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
 
+function stripLeadingTitle(title: string, note: string): string {
+  const cleanTitle = title.trim();
+  const cleanNote = note.trim();
+  if (!cleanNote || cleanNote === cleanTitle) return '';
+  if (cleanTitle && cleanNote.startsWith(cleanTitle)) {
+    const rest = cleanNote.slice(cleanTitle.length).replace(/^\s*\n?/, '').trim();
+    return rest;
+  }
+  return cleanNote;
+}
+
 export function HomeFeed({
   data,
   feed,
@@ -132,11 +143,14 @@ export function HomeFeed({
                 <Text numberOfLines={1} ellipsizeMode="tail" style={ui.label}>
                   {recent.title}
                 </Text>
-                {!!recent.note && recent.note !== recent.title && (
-                  <Text numberOfLines={2} ellipsizeMode="tail" style={ui.muted}>
-                    {recent.note}
-                  </Text>
-                )}
+                {(() => {
+                  const subNote = stripLeadingTitle(recent.title, recent.note);
+                  return subNote ? (
+                    <Text numberOfLines={2} ellipsizeMode="tail" style={ui.muted}>
+                      {subNote}
+                    </Text>
+                  ) : null;
+                })()}
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -180,7 +194,9 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     width: 176,
     borderRadius: 10,
-    backgroundColor: '#FFDBED',
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: '#AE2B6C',
     paddingVertical: 6,
     paddingHorizontal: 6,
     gap: 2,

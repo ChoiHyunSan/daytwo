@@ -1,16 +1,15 @@
 import { useFonts } from 'expo-font';
-import { ArrowLeft, Calendar, CircleUserRound, Home, Image as ImageIcon, Search, Settings } from 'lucide-react-native';
+import { ArrowLeft, Calendar, CircleUserRound, Home, Image as ImageIcon, List, Search, Settings } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { CoupleCalendar } from './src/features/couple-journal/CoupleCalendar';
 import { CouplePair } from './src/features/couple-journal/CouplePair';
-import { HomeScreen, HomeSettingsPopover } from './src/features/couple-journal/HomeScreen';
+import { HomeProfilePopover, HomeScreen, HomeSettingsPopover } from './src/features/couple-journal/HomeScreen';
 import { JournalModalHost, type Panel } from './src/features/couple-journal/JournalModalHost';
-import type { WidgetEditMode } from './src/features/couple-journal/MemoCard';
+import { MemoBoard, type WidgetEditMode } from './src/features/couple-journal/MemoBoard';
 import { PhotoGallery } from './src/features/couple-journal/PhotoGallery';
-import { ProfileTab } from './src/features/couple-journal/ProfileTab';
 import {
   defaultHomeLayout, defaultSymbolColors, makeSchedule,
   type MemoNote, type PersonIndex, type Schedule, type SearchScope,
@@ -25,7 +24,7 @@ const tabs = [
   ['home', '홈', Home],
   ['calendar', '캘린더', Calendar],
   ['photos', '사진', ImageIcon],
-  ['profile', '프로필', CircleUserRound],
+  ['memo', '메모', List],
 ] as const;
 type Tab = typeof tabs[number][0];
 const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
@@ -44,6 +43,8 @@ function AppContent() {
   const [problem, setProblem] = useState('');
   const [sortMenu, setSortMenu] = useState(false);
   const [homeMenu, setHomeMenu] = useState(false);
+  const [profileMenu, setProfileMenu] = useState(false);
+  const [memoMenu, setMemoMenu] = useState(false);
   const [homeEditMode, setHomeEditMode] = useState<WidgetEditMode>(null);
   const [homeDragging, setHomeDragging] = useState(false);
   const [randomOrder, setRandomOrder] = useState<string[]>();
@@ -55,7 +56,6 @@ function AppContent() {
   const [memoCategory, setMemoCategory] = useState<string>('전체');
   const [memoDraft, setMemoDraft] = useState<MemoNote>();
   const [memoCreateCategory, setMemoCreateCategory] = useState<string | undefined>();
-  const [memoFromBoard, setMemoFromBoard] = useState(false);
 
   const actions = useJournalActions({
     data,
@@ -110,10 +110,9 @@ function AppContent() {
   const relativeOwner = (owner: Schedule['owner']): Schedule['owner'] =>
     owner === 2 || data.active === 0 ? owner : owner === 0 ? 1 : 0;
 
-  function openMemoEditor(memo?: MemoNote, fromBoard = false, category?: string) {
+  function openMemoEditor(memo?: MemoNote, _fromBoard = false, category?: string) {
     setMemoDraft(memo);
     setMemoCreateCategory(category);
-    setMemoFromBoard(fromBoard);
     setPanel('memo');
   }
 
@@ -161,20 +160,33 @@ function AppContent() {
 
         <View style={[styles.top, tab === 'home' ? styles.homeTop : height >= 700 ? styles.roomyTop : styles.compactTop]}>
           {tab === 'home' ? (
-            <IconButton
-              label="홈 설정"
-              icon={Settings}
-              onPress={() => {
-                setHomeMenu((prev) => !prev);
-                setSortMenu(false);
-              }}
-            />
+            <>
+              <IconButton
+                label="내 프로필"
+                icon={CircleUserRound}
+                onPress={() => {
+                  setProfileMenu((prev) => !prev);
+                  setHomeMenu(false);
+                  setSortMenu(false);
+                }}
+              />
+              <IconButton
+                label="홈 설정"
+                icon={Settings}
+                onPress={() => {
+                  setHomeMenu((prev) => !prev);
+                  setProfileMenu(false);
+                  setSortMenu(false);
+                }}
+              />
+            </>
           ) : (
             <>
               <IconButton
                 label={tab === 'photos' && photoOwner === 'partner' ? '이전 화면으로 돌아가기' : '홈으로 돌아가기'}
                 icon={ArrowLeft}
                 onPress={() => {
+                  setMemoMenu(false);
                   if (tab === 'photos' && photoOwner === 'partner') {
                     setPhotoOwner('mine');
                     setPhotoTab('single');
@@ -194,7 +206,14 @@ function AppContent() {
                   onPress={() => setSearchScope(tab)}
                 />
               )}
-              {tab !== 'photos' && <IconButton label="설정" icon={Settings} onPress={() => setPanel('settings')} />}
+              {tab === 'calendar' && <IconButton label="설정" icon={Settings} onPress={() => setPanel('settings')} />}
+              {tab === 'memo' && (
+                <IconButton
+                  label="메모 위젯 설정"
+                  icon={Settings}
+                  onPress={() => setMemoMenu((prev) => !prev)}
+                />
+              )}
             </>
           )}
         </View>
@@ -224,11 +243,40 @@ function AppContent() {
               }}
               onOpenMemoBoard={() => {
                 setHomeMenu(false);
-                setPanel('memoBoard');
+                setTab('memo');
               }}
               onOpenRelationship={() => {
                 setHomeMenu(false);
                 setPanel('relationship');
+              }}
+            />
+          )}
+
+          {profileMenu && tab === 'home' && (
+            <HomeProfilePopover
+              active={data.active}
+              onClose={() => setProfileMenu(false)}
+              onEditName={() => {
+                setProfileMenu(false);
+                setPanel('profile');
+              }}
+              onOpenPartnerGallery={() => {
+                setProfileMenu(false);
+                openAuthorGallery(partner, 'home');
+              }}
+              onOpenColors={() => {
+                setProfileMenu(false);
+                setPanel('colors');
+              }}
+              onOpenHelp={() => {
+                setProfileMenu(false);
+                setPanel('help');
+              }}
+              onSwitchProfile={() => {
+                setProfileMenu(false);
+                void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 })).catch(() =>
+                  setProblem('프로필을 전환할 수 없어요.'),
+                );
               }}
             />
           )}
@@ -261,7 +309,7 @@ function AppContent() {
               onOpenRelationship={() => setPanel('relationship')}
               onOpenBubble={() => setPanel('bubble')}
               onOpenWardrobe={() => setPanel('wardrobe')}
-              onOpenMemoBoard={() => setPanel('memoBoard')}
+              onOpenMemoBoard={() => setTab('memo')}
               onOpenMemoEditor={openMemoEditor}
               onToggleMemoItem={actions.toggleMemoItem}
               onSetMemoSize={actions.setMemoSize}
@@ -272,6 +320,7 @@ function AppContent() {
               onToggleSortMenu={() => {
                 setSortMenu((prev) => !prev);
                 setHomeMenu(false);
+                setProfileMenu(false);
               }}
               onSortFeed={sortFeed}
               onAddRecord={() => setComposing({})}
@@ -302,15 +351,30 @@ function AppContent() {
               add={() => setComposing({})}
             />
           ) : (
-            <ProfileTab
-              active={data.active}
-              currentName={currentName}
-              symbolColors={symbolColors}
-              onEditName={() => setPanel('profile')}
-              onOpenWardrobe={() => setPanel('wardrobe')}
-              onOpenPartnerGallery={() => openAuthorGallery(partner, 'profile')}
-              onOpenColors={() => setPanel('colors')}
-              onOpenHelp={() => setPanel('help')}
+            <MemoBoard
+              memos={data.memos}
+              categories={data.memoCategories ?? []}
+              selectedCategory={memoCategory}
+              setSelectedCategory={setMemoCategory}
+              menuOpen={memoMenu}
+              setMenuOpen={setMemoMenu}
+              onAddCategory={actions.addMemoCategory}
+              onDeleteCategory={actions.deleteMemoCategory}
+              onOpenMemo={(memo) => openMemoEditor(memo, true, memo.category)}
+              onCreateMemo={(category) => openMemoEditor(undefined, true, category)}
+              onToggleItem={actions.toggleMemoItem}
+              onToggleCollapse={actions.toggleMemoCollapse}
+              onDropReorder={(draggedId, targetId, category) =>
+                actions.dropReorderMemo(
+                  draggedId,
+                  targetId,
+                  (m) => category === '전체' || m.category === category,
+                  'order',
+                )
+              }
+              onResize={actions.setMemoSize}
+              onTogglePin={actions.toggleMemoPin}
+              onDeleteMemo={(memoId) => void actions.deleteMemo(memoId).catch(() => setProblem('메모를 삭제할 수 없어요.'))}
             />
           )}
         </View>
@@ -333,6 +397,8 @@ function AppContent() {
                   setTab(value);
                   setSortMenu(false);
                   setHomeMenu(false);
+                  setProfileMenu(false);
+                  setMemoMenu(false);
                 }}
                 style={({ pressed }) => [
                   styles.tab,
@@ -360,11 +426,8 @@ function AppContent() {
         setComposing={setComposing}
         searchScope={searchScope}
         setSearchScope={setSearchScope}
-        memoCategory={memoCategory}
-        setMemoCategory={setMemoCategory}
         memoDraft={memoDraft}
         memoCreateCategory={memoCreateCategory}
-        memoFromBoard={memoFromBoard}
         partner={partner}
         currentName={currentName}
         symbolColors={symbolColors}
@@ -373,25 +436,11 @@ function AppContent() {
         relativeOwner={relativeOwner}
         update={update}
         onError={setProblem}
-        onOpenMemoEditor={openMemoEditor}
         onFocusCalendarDate={(date) =>
           setCalendarFocus((previous) => ({ date, revision: (previous?.revision ?? 0) + 1 }))
         }
         onOpenAuthor={(authorIndex) => openAuthorGallery(authorIndex, tab)}
-        onToggleMemoItem={actions.toggleMemoItem}
-        onToggleMemoCollapse={actions.toggleMemoCollapse}
         onAddMemoCategory={actions.addMemoCategory}
-        onDeleteMemoCategory={actions.deleteMemoCategory}
-        onDropReorderMemo={(draggedId, targetId, category) =>
-          actions.dropReorderMemo(
-            draggedId,
-            targetId,
-            (m) => category === '전체' || m.category === category,
-            'order',
-          )
-        }
-        onSetMemoSize={actions.setMemoSize}
-        onToggleMemoPin={actions.toggleMemoPin}
         onSaveMemo={actions.saveMemo}
         onDeleteMemo={actions.deleteMemo}
         onSaveComment={actions.saveComment}

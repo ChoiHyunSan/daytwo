@@ -36,7 +36,7 @@ async function verify(browser, viewport, capture) {
     await button('함께한 날 편집').waitFor();
     assert.deepEqual(
       await page.getByRole('tab').evaluateAll((items) => items.map((item) => item.getAttribute('aria-label'))),
-      ['홈', '캘린더', '사진', '프로필'],
+      ['홈', '캘린더', '사진', '메모'],
     );
     assert.equal(await tab('홈').getAttribute('aria-selected'), 'true');
     await shot('01-home');
@@ -112,37 +112,61 @@ async function verify(browser, viewport, capture) {
     await field('우리 이름').fill('현산 ❤️ 기연');
     await dialog.getByRole('button', { name: '저장', exact: true }).click();
 
-    // Unified Memo Board & Editor (Figma Compact-9/10 5-color background & text palettes)
+    // Home Profile popover (Figma v5 홈 5~7: 이름 변경 / 파트너 데이로그 / 상징 색상 변경 / 문의하기 / 프로필 전환)
+    await button('내 프로필').click();
+    await text('프로필에 표시할 이름을 설정해요.').waitFor();
+    await shot('02d-home-profile-popover');
+    await page.getByText('이름 변경', { exact: true }).click();
+    await dialog.getByRole('heading', { name: '내 프로필', exact: true }).waitFor();
+    const nameSheetBox = await dialog.boundingBox();
+    assert.ok(nameSheetBox && nameSheetBox.height >= 160, 'NameEditor sheet should not collapse');
+    await close();
+    await button('내 프로필').click();
+    await page.getByText('상징 색상 변경', { exact: true }).click();
+    await dialog.getByRole('heading', { name: '색상 선택', exact: true }).waitFor();
+    const colorSheetBox = await dialog.boundingBox();
+    assert.ok(colorSheetBox && colorSheetBox.height >= 240, 'SymbolColorEditor sheet should not collapse');
+    assert.equal(await dialog.getByRole('radio', { name: '파트너 보라색', exact: true }).getAttribute('aria-disabled'), 'true');
+    assert.equal(await dialog.getByRole('radio', { name: '나 보라색', exact: true }).getAttribute('aria-disabled'), 'true');
+    await shot('13-symbol-colors');
+    await close();
+
+    // Unified Memo Editor (Figma v5 메모 2~4: font dropdown 15~19, 6-color bg & text palettes)
     await button('빠른 메모').click();
     await field('제목').fill('주말 메모');
     await field('내용').fill('다음에 가 볼 카페 정리하기');
+    await dialog.getByRole('button', { name: '글자 크기 15', exact: true }).click();
+    await dialog.getByRole('radio', { name: '글자 크기 17 선택', exact: true }).click();
     await dialog.getByRole('button', { name: '위젯 배경 색상', exact: true }).click();
+    await dialog.getByRole('radio', { name: '위젯 배경 화이트', exact: true }).waitFor();
     await dialog.getByRole('radio', { name: '위젯 배경 크림', exact: true }).click();
     await dialog.getByRole('button', { name: '글씨 색상', exact: true }).click();
+    await dialog.getByRole('radio', { name: '글씨 색상 기본', exact: true }).waitFor();
     await shot('04-memo-editor');
     await dialog.getByRole('radio', { name: '글씨 색상 레드', exact: true }).click();
     await dialog.getByRole('button', { name: '메모 저장', exact: true }).last().click();
 
-    await button('메모 전체 보기').first().click();
-    await dialog.getByRole('heading', { name: '메모', exact: true }).waitFor();
+    // 4th tab: Memo Board (Figma v5 메모 1, 6)
+    await tab('메모').click();
+    await page.getByRole('heading', { name: '메모', exact: true }).waitFor();
     await shot('05-memo-board');
-    // Custom category add & filter check (Compact-8)
-    await dialog.getByRole('button', { name: '카테고리 추가', exact: true }).click();
-    await dialog.getByRole('textbox', { name: '새 카테고리 이름', exact: true }).fill('여행');
-    await dialog.getByRole('button', { name: '카테고리 저장', exact: true }).click();
-    await dialog.getByRole('button', { name: '여행 카테고리', exact: true }).waitFor();
-    await dialog.getByRole('button', { name: '전체 카테고리', exact: true }).click();
+    // Custom category add & filter check
+    await button('카테고리 추가').click();
+    await field('새 카테고리 이름').fill('여행');
+    await button('카테고리 저장').click();
+    await button('여행 카테고리').waitFor();
+    await button('전체 카테고리').click();
     // Direct star toggle on memo card controls Home visibility
-    await dialog.getByRole('button', { name: '주말 메모 홈에 표시', exact: true }).click();
-    await dialog.getByRole('button', { name: '주말 메모 홈 표시 해제', exact: true }).waitFor();
-    await dialog.getByRole('button', { name: '주말 메모 홈 표시 해제', exact: true }).click();
-    await dialog.getByRole('button', { name: '메모 위젯 설정', exact: true }).click();
+    await button('주말 메모 홈에 표시').click();
+    await button('주말 메모 홈 표시 해제').waitFor();
+    await button('주말 메모 홈 표시 해제').click();
+    await button('메모 위젯 설정').click();
     await text('위젯 순서를 바꿔보세요.').waitFor();
     await shot('06-memo-board-menu');
     await page.getByText('순서 변경', { exact: true }).click();
     await text('위젯을 끌어 원하는 위치에 놓으세요').waitFor();
-    const boardDragA = dialog.getByTestId('draggable-memo-memo-movies');
-    const boardDragB = dialog.getByTestId('draggable-memo-memo-sauce');
+    const boardDragA = page.getByTestId('draggable-memo-memo-movies');
+    const boardDragB = page.getByTestId('draggable-memo-memo-sauce');
     await boardDragB.scrollIntoViewIfNeeded();
     const baBox = await boardDragA.boundingBox();
     const bbBox = await boardDragB.boundingBox();
@@ -153,11 +177,11 @@ async function verify(browser, viewport, capture) {
       await page.mouse.move(baBox.x + baBox.width / 2, baBox.y + baBox.height / 2, { steps: 10 });
       await page.mouse.up();
     }
-    await dialog.getByRole('button', { name: '완료', exact: true }).click();
+    await button('완료').click();
 
-    await dialog.getByRole('button', { name: '메모 위젯 설정', exact: true }).click();
+    await button('메모 위젯 설정').click();
     await page.getByText('크기 변경', { exact: true }).click();
-    const borderHandle = dialog.getByLabel('주말 메모 하단 테두리 크기 조절', { exact: true });
+    const borderHandle = page.getByLabel('주말 메모 하단 테두리 크기 조절', { exact: true });
     await borderHandle.scrollIntoViewIfNeeded();
     const hBox = await borderHandle.boundingBox();
     assert.ok(hBox);
@@ -169,8 +193,7 @@ async function verify(browser, viewport, capture) {
     await page.waitForTimeout(100);
     const hBoxAfter = await borderHandle.boundingBox();
     assert.ok(hBoxAfter && Math.abs(hBoxAfter.y - hBox.y) > 30, 'Memo board widget bottom border drag should resize height');
-    await dialog.getByRole('button', { name: '완료', exact: true }).click();
-    await close();
+    await button('완료').click();
 
     // Calendar & Schedule Editor & Settings & Search (Figma 캘린더 1~7)
     await tab('캘린더').click();
@@ -235,22 +258,8 @@ async function verify(browser, viewport, capture) {
     assert.equal(await button('기록 추가').count(), 0);
     await shot('10b-daylog-partner');
 
-    // Profile, Settings gear, Symbol Colors (partner row read-only), Avatar Dressing (male + female couple set)
-    await tab('프로필').click();
-    await shot('12-profile');
-    await button('설정').click();
-    await dialog.getByRole('heading', { name: '설정', exact: true }).waitFor();
-    const profSettingsBox = await dialog.boundingBox();
-    assert.ok(profSettingsBox && profSettingsBox.height >= 180, 'Profile settings sheet should not collapse');
-    await dialog.getByRole('button', { name: '상징 색상 변경', exact: true }).click();
-    await dialog.getByRole('heading', { name: '색상 선택', exact: true }).waitFor();
-    const colorSheetBox = await dialog.boundingBox();
-    assert.ok(colorSheetBox && colorSheetBox.height >= 240, 'SymbolColorEditor sheet should not collapse');
-    assert.equal(await dialog.getByRole('radio', { name: '파트너 보라색', exact: true }).getAttribute('aria-disabled'), 'true');
-    assert.equal(await dialog.getByRole('radio', { name: '나 보라색', exact: true }).getAttribute('aria-disabled'), 'true');
-    await shot('13-symbol-colors');
-    await close();
-
+    // Avatar Dressing from Home (male + female couple set + space background)
+    await tab('홈').click();
     await button('아바타 꾸미기').click();
     const mannequin = page.getByTestId('mannequin');
     await mannequin.waitFor({ state: 'visible' });
@@ -259,6 +268,8 @@ async function verify(browser, viewport, capture) {
     await button('남자 캐릭터').click();
     await page.getByRole('radio', { name: '앞머리 3', exact: true }).click();
     await button('코디 저장하기').click();
+    await page.waitForTimeout(150);
+    await shot('01b-home-custom-outfit');
 
     // Reload persistence check
     await page.reload();

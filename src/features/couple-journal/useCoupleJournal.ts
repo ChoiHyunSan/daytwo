@@ -28,10 +28,17 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
 
   function update(mutate: (data: CoupleJournal) => CoupleJournal) {
     const write = pending.current.then(async () => {
-      const next = mutate(current.current);
-      await repository.save(next);
+      const previous = current.current;
+      const next = mutate(previous);
       current.current = next;
       setData(next);
+      try {
+        await repository.save(next);
+      } catch (err) {
+        current.current = previous;
+        setData(previous);
+        throw err;
+      }
     });
     pending.current = write.catch(() => {});
     return write;

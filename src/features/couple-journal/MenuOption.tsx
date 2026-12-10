@@ -58,10 +58,15 @@ export const popoverStyles = StyleSheet.create({
     alignItems: 'flex-end',
     zIndex: 20,
   },
+  overlayLeftOfGear: {
+    right: 52,
+  },
   card: {
     width: 184,
     borderRadius: 10,
-    backgroundColor: '#FFDBED',
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: '#AE2B6C',
     paddingVertical: 6,
     paddingHorizontal: 6,
     gap: 2,
@@ -70,13 +75,13 @@ export const popoverStyles = StyleSheet.create({
   title: {
     fontFamily: fonts.strong,
     fontSize: 10,
-    color: '#A56A80',
+    color: '#BC8498',
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#E9B9CE',
+    backgroundColor: '#E9C4D5',
     marginVertical: 3,
     marginHorizontal: 4,
   },
@@ -93,10 +98,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   menuRowActive: {
-    backgroundColor: colors.white,
+    backgroundColor: '#FFDBED',
   },
   menuRowPressed: {
-    backgroundColor: '#FFFFFFB8',
+    backgroundColor: '#FFF0F6',
   },
   menuTitle: {
     fontFamily: fonts.strong,

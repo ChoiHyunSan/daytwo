@@ -16,25 +16,29 @@ export const symbolPalette = [
   { label: '하늘색', fill: '#CDFAFF', ink: '#146875' },
 ] as const;
 
-// Figma Compact-9 / Compact-10 배경 5색 (기본값 '#FFFFFF' 포함)
+// Figma v5 메모 3 배경 6색 (기본 흰색 '#FFFFFF' 포함)
 export const memoBackgrounds = [
+  { label: '화이트', value: '#FFFFFF' },
   { label: '크림', value: '#FFFBEE' },
   { label: '민트', value: '#F6FFF5' },
   { label: '하늘', value: '#EFF8FF' },
   { label: '라벤더', value: '#F6F3FF' },
   { label: '살구', value: '#FFF4EE' },
 ] as const;
-export type MemoBackground = '#FFFFFF' | typeof memoBackgrounds[number]['value'];
+export type MemoBackground = typeof memoBackgrounds[number]['value'];
 
-// Compact-9 / Compact-10 배경 5색과 1:1 대응하는 글씨 5색 (기본값 '#2B2B2B' 포함)
+// Figma v5 메모 4 글씨 6색 (기본 검정 '#000000' + 5색 톤 보정)
 export const memoTextColors = [
-  { label: '골드', value: '#C57D09' },
+  { label: '기본', value: '#000000' },
+  { label: '골드', value: '#8C5600' },
   { label: '그린', value: '#35984F' },
-  { label: '블루', value: '#2D6CB5' },
-  { label: '퍼플', value: '#6B4EAA' },
+  { label: '블루', value: '#3874CE' },
+  { label: '퍼플', value: '#533B99' },
   { label: '레드', value: '#AA4141' },
 ] as const;
-export type MemoTextColor = '#2B2B2B' | typeof memoTextColors[number]['value'];
+export type MemoTextColor = typeof memoTextColors[number]['value'];
+
+export const memoFontSizes = [15, 16, 17, 18, 19] as const;
 
 export type SymbolColors = [number, number, number];
 // 0: 현산(보라색), 1: 기연(분홍색), 2: 함께(초록색) — Figma 프로필 1·2 및 데이로그 4 기준
@@ -200,7 +204,7 @@ export function makeMemoDraft(owner: MemoOwner, order: number, homeOrder = order
     order,
     homeOrder,
     background: '#FFFFFF',
-    textColor: '#2B2B2B',
+    textColor: '#000000',
     checklist: false,
     items: [],
     images: [],
@@ -276,12 +280,19 @@ export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined)
         height: typeof memo.height === 'number' && Number.isFinite(memo.height) ? widgetHeights[snapWidgetSize(memo.height)] : undefined,
         order: typeof memo.order === 'number' ? memo.order : index,
         homeOrder: typeof memo.homeOrder === 'number' ? memo.homeOrder : (typeof memo.order === 'number' ? memo.order : index),
-        background: memo.background === '#FFFFFF' || memoBackgrounds.some((bg) => bg.value === memo.background)
+        background: memoBackgrounds.some((bg) => bg.value === memo.background)
           ? (memo.background as MemoBackground)
           : '#FFFFFF',
-        textColor: memo.textColor === '#2B2B2B' || memoTextColors.some((c) => c.value === memo.textColor)
-          ? (memo.textColor as MemoTextColor)
-          : '#2B2B2B',
+        textColor: (() => {
+          const legacyMap: Record<string, MemoTextColor> = {
+            '#2B2B2B': '#000000',
+            '#C57D09': '#8C5600',
+            '#2D6CB5': '#3874CE',
+            '#6B4EAA': '#533B99',
+          };
+          const mapped = typeof memo.textColor === 'string' ? (legacyMap[memo.textColor] ?? memo.textColor) : '#000000';
+          return memoTextColors.some((c) => c.value === mapped) ? (mapped as MemoTextColor) : '#000000';
+        })(),
         checklist: Boolean(memo.checklist),
         items: Array.isArray(memo.items) ? memo.items.map((item, i) => ({
           id: String(item.id || `item-${i}`),
@@ -540,7 +551,7 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
         order: 3,
         homeOrder: 3,
         background: '#FFFFFF',
-        textColor: '#C57D09',
+        textColor: '#8C5600',
         checklist: true,
         items: [
           { id: 'sh-1', text: '커피머신', done: false },
