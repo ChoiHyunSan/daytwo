@@ -92,7 +92,7 @@ export function IconButton({ label, icon: Icon, onPress, filled = false, disable
     >
       {({ pressed }) => <View pointerEvents="none" style={[ui.iconButton, filled && ui.primary,
         pressed && (filled ? ui.primaryPressed : ui.pressed)]}>
-        <Icon size={20} color={color ?? (filled ? colors.white : colors.ink)} strokeWidth={1.9} />
+        <Icon size={21} color={color ?? (filled ? colors.white : colors.ink)} strokeWidth={1.75} />
       </View>}
     </Pressable>
   );
@@ -134,11 +134,11 @@ export function Notice({ text, error = false }: { text: string; error?: boolean 
 }
 
 export function Sheet({
-  title, close, children, footer, locked = false, fullHeight = false, scroll = true, scrollEnabled = true, dirty = false,
+  title, close, children, footer, overlay, locked = false, fullHeight = false, scroll = true, scrollEnabled = true, dirty = false,
   continueLabel = '계속 편집', unsavedMessage = '지금 닫으면 저장하지 않은 변경 사항이 사라져요.',
   alternateExit, scrollRef, plainHeader = false, headerLeftIcon, headerRight, contentStyle,
 }: {
-  title: string; close: () => void; children: ReactNode; footer?: ReactNode; locked?: boolean; fullHeight?: boolean;
+  title: string; close: () => void; children: ReactNode; footer?: ReactNode; overlay?: ReactNode; locked?: boolean; fullHeight?: boolean;
   scroll?: boolean; scrollEnabled?: boolean; dirty?: boolean; continueLabel?: string; unsavedMessage?: string; scrollRef?: Ref<ScrollView>;
   plainHeader?: boolean; headerLeftIcon?: Icon; headerRight?: ReactNode; contentStyle?: StyleProp<ViewStyle>;
   alternateExit?: { prompt: string; label: string; confirm: () => void; cancel: () => void };
@@ -229,10 +229,28 @@ export function Sheet({
                 {headerRight ?? (!hasLeftClose && !locked ? <IconButton label="닫기" icon={X} onPress={requestClose} /> : hasLeftClose ? <View style={ui.headerSpacer} /> : null)}
               </View>
             </View>
-            {scroll ? <ScrollView key={title} ref={scrollRef} scrollEnabled={scrollEnabled} style={[ui.sheetScroll, fullHeight && ui.fullSheetScroll]}
-              keyboardShouldPersistTaps="handled" contentContainerStyle={[ui.sheetContent, compact && ui.sheetContentCompact, contentStyle]}>
-              {children}
-            </ScrollView> : <View style={fullHeight ? ui.fullSheetScroll : ui.sheetStatic}>{children}</View>}
+            {(() => {
+              const body = scroll ? (
+                <ScrollView
+                  key={title}
+                  ref={scrollRef}
+                  scrollEnabled={scrollEnabled}
+                  style={[ui.sheetScroll, fullHeight && ui.fullSheetScroll]}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={[ui.sheetContent, compact && ui.sheetContentCompact, contentStyle]}
+                >
+                  {children}
+                </ScrollView>
+              ) : (
+                <View style={fullHeight ? ui.fullSheetScroll : ui.sheetStatic}>{children}</View>
+              );
+              return overlay ? (
+                <View style={fullHeight ? ui.fullSheetBody : ui.sheetBody}>
+                  {body}
+                  {overlay}
+                </View>
+              ) : body;
+            })()}
             {footer && <View style={[ui.sheetFooter, plainHeader && ui.plainSheetFooter]}>{footer}</View>}
           </Animated.View>
         </KeyboardAvoidingView>
@@ -313,6 +331,8 @@ export const ui = StyleSheet.create({
   plainSheetToolbar: { paddingHorizontal: 8, paddingVertical: 2, gap: 4 },
   plainSheetFooter: { backgroundColor: colors.white, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   fullSheetScroll: { flexGrow: 1, flexShrink: 1, flexBasis: 0, backgroundColor: colors.white },
+  sheetBody: { flexShrink: 1, minHeight: 0, position: 'relative' },
+  fullSheetBody: { flex: 1, minHeight: 0, position: 'relative' },
   sheetStatic: { backgroundColor: colors.white },
   sheetCompact: { maxHeight: '100%' },
   sheetScroll: { flexGrow: 0, flexShrink: 1 },
