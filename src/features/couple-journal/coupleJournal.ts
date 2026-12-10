@@ -16,14 +16,25 @@ export const symbolPalette = [
   { label: '하늘색', fill: '#CDFAFF', ink: '#146875' },
 ] as const;
 
+// Figma Compact-9 / Compact-10 배경 5색 (기본값 '#FFFFFF' 포함)
 export const memoBackgrounds = [
-  { label: '흰색', value: '#FFFFFF' },
   { label: '크림', value: '#FFFBEE' },
   { label: '민트', value: '#F6FFF5' },
-  { label: '분홍', value: '#FFF5F9' },
-  { label: '라벤더', value: '#F4F2FF' },
+  { label: '하늘', value: '#EFF8FF' },
+  { label: '라벤더', value: '#F6F3FF' },
+  { label: '살구', value: '#FFF4EE' },
 ] as const;
-export type MemoBackground = typeof memoBackgrounds[number]['value'];
+export type MemoBackground = '#FFFFFF' | typeof memoBackgrounds[number]['value'];
+
+// Compact-9 / Compact-10 배경 5색과 1:1 대응하는 글씨 5색 (기본값 '#2B2B2B' 포함)
+export const memoTextColors = [
+  { label: '골드', value: '#C57D09' },
+  { label: '그린', value: '#35984F' },
+  { label: '블루', value: '#2D6CB5' },
+  { label: '퍼플', value: '#6B4EAA' },
+  { label: '레드', value: '#AA4141' },
+] as const;
+export type MemoTextColor = '#2B2B2B' | typeof memoTextColors[number]['value'];
 
 export type SymbolColors = [number, number, number];
 // 0: 현산(보라색), 1: 기연(분홍색), 2: 함께(초록색) — Figma 프로필 1·2 및 데이로그 4 기준
@@ -47,11 +58,15 @@ export type MemoNote = {
   title: string;
   body: string;
   owner: MemoOwner;
+  category?: string;
   pinned: boolean;
   collapsed?: boolean;
   size: WidgetSize;
+  height?: number;
   order: number;
+  homeOrder: number;
   background: MemoBackground;
+  textColor?: MemoTextColor;
   checklist: boolean;
   items: MemoCheckItem[];
   images: string[];
@@ -81,6 +96,12 @@ export type PhotoComment = {
   note: string;
 };
 
+export type CoupleOutfitSet = {
+  male?: AvatarLook;
+  female?: AvatarLook;
+  background?: string;
+};
+
 export type CoupleJournal = {
   name: string;
   firstDay: string;
@@ -89,6 +110,7 @@ export type CoupleJournal = {
   names: [string, string];
   bubbles: [string, string];
   active: PersonIndex;
+  outfitSets: Partial<Record<PersonIndex, CoupleOutfitSet>>;
   looks: Partial<Record<PersonIndex, AvatarLook>>;
   backgrounds: Partial<Record<PersonIndex, string>>;
   records: DaylogEntry[];
@@ -96,6 +118,7 @@ export type CoupleJournal = {
   comments: Record<string, PhotoComment[]>;
   media: Record<string, string>;
   memos: MemoNote[];
+  memoCategories: string[];
   symbolColors: SymbolColors;
   searchHistory: Partial<Record<SearchScope, string[]>>;
   homeLayout: HomeLayout;
@@ -113,6 +136,7 @@ export const emptyCoupleJournal: CoupleJournal = {
   names: ['', ''],
   bubbles: ['', ''],
   active: 1,
+  outfitSets: {},
   looks: {},
   backgrounds: {},
   records: [],
@@ -120,6 +144,7 @@ export const emptyCoupleJournal: CoupleJournal = {
   comments: {},
   media: {},
   memos: [],
+  memoCategories: [],
   symbolColors: [...defaultSymbolColors],
   searchHistory: {},
   homeLayout: { ...defaultHomeLayout },
@@ -142,17 +167,40 @@ export function makeSchedule(date: string): Schedule {
   };
 }
 
-export function makeMemoDraft(owner: MemoOwner, order: number): MemoNote {
+// Figma 154 : 100 : 46 위젯 세로 비율 (간격 8px 기준: 46 + 8 + 100 = 154, 46 + 8 + 46 = 100)
+export const widgetHeights: Record<WidgetSize, number> = {
+  sm: 46,
+  md: 100,
+  lg: 154,
+};
+export const widgetVerticalGap = 8;
+export const widgetMinHeight = widgetHeights.sm;
+export const widgetMaxHeight = widgetHeights.lg;
+
+export function clampWidgetHeight(value: number): number {
+  return Math.round(Math.min(widgetMaxHeight, Math.max(widgetMinHeight, value)));
+}
+
+export function snapWidgetSize(height: number): WidgetSize {
+  if (height < (widgetHeights.sm + widgetHeights.md) / 2) return 'sm';
+  if (height < (widgetHeights.md + widgetHeights.lg) / 2) return 'md';
+  return 'lg';
+}
+
+export function makeMemoDraft(owner: MemoOwner, order: number, homeOrder = order, category?: string): MemoNote {
   return {
     id: '',
     title: '',
     body: '',
     owner,
+    category,
     pinned: false,
     collapsed: false,
     size: 'md',
     order,
+    homeOrder,
     background: '#FFFFFF',
+    textColor: '#2B2B2B',
     checklist: false,
     items: [],
     images: [],
@@ -167,13 +215,19 @@ export function nextWidgetSize(size: WidgetSize): WidgetSize {
   return size === 'sm' ? 'md' : size === 'md' ? 'lg' : 'sm';
 }
 
-export function reorderMemo(memos: MemoNote[], id: string, direction: -1 | 1, filter?: (memo: MemoNote) => boolean): MemoNote[] {
-  const ordered = [...memos].sort((a, b) => a.order - b.order);
+export function reorderMemo(
+  memos: MemoNote[],
+  id: string,
+  direction: -1 | 1,
+  filter?: (memo: MemoNote) => boolean,
+  orderKey: 'order' | 'homeOrder' = 'order',
+): MemoNote[] {
+  const ordered = [...memos].sort((a, b) => a[orderKey] - b[orderKey]);
   const subset = filter ? ordered.filter(filter) : ordered;
   const index = subset.findIndex((item) => item.id === id);
   const targetIndex = index + direction;
   if (index < 0 || targetIndex < 0 || targetIndex >= subset.length) return memos;
-  return moveMemoToTarget(ordered, id, subset[targetIndex].id, filter);
+  return moveMemoToTarget(memos, id, subset[targetIndex].id, filter, orderKey);
 }
 
 export function moveMemoToTarget(
@@ -181,9 +235,10 @@ export function moveMemoToTarget(
   draggedId: string,
   targetId: string,
   filter?: (memo: MemoNote) => boolean,
+  orderKey: 'order' | 'homeOrder' = 'order',
 ): MemoNote[] {
   if (draggedId === targetId) return memos;
-  const ordered = [...memos].sort((a, b) => a.order - b.order);
+  const ordered = [...memos].sort((a, b) => a[orderKey] - b[orderKey]);
   const subset = filter ? ordered.filter(filter) : ordered;
   const fromIdx = subset.findIndex((item) => item.id === draggedId);
   const toIdx = subset.findIndex((item) => item.id === targetId);
@@ -191,13 +246,13 @@ export function moveMemoToTarget(
   const nextSubset = [...subset];
   const [moved] = nextSubset.splice(fromIdx, 1);
   nextSubset.splice(toIdx, 0, moved);
-  const subsetSlotOrders = subset.map((item) => item.order);
+  const subsetSlotOrders = subset.map((item) => item[orderKey]);
   const updatedOrders = new Map<string, number>();
   nextSubset.forEach((item, idx) => updatedOrders.set(item.id, subsetSlotOrders[idx]));
   return ordered
-    .map((item) => (updatedOrders.has(item.id) ? { ...item, order: updatedOrders.get(item.id)! } : item))
-    .sort((a, b) => a.order - b.order)
-    .map((item, idx) => ({ ...item, order: idx }));
+    .map((item) => (updatedOrders.has(item.id) ? { ...item, [orderKey]: updatedOrders.get(item.id)! } : item))
+    .sort((a, b) => a[orderKey] - b[orderKey])
+    .map((item, idx) => ({ ...item, [orderKey]: idx }));
 }
 
 export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined): CoupleJournal {
@@ -214,11 +269,19 @@ export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined)
         title: String(memo.title ?? ''),
         body: String(memo.body ?? ''),
         owner: memo.owner === 0 || memo.owner === 1 || memo.owner === 2 ? memo.owner : 2,
+        category: typeof memo.category === 'string' && memo.category.trim() ? memo.category.trim().slice(0, 20) : undefined,
         pinned: Boolean(memo.pinned),
         collapsed: Boolean(memo.collapsed),
         size: memo.size === 'sm' || memo.size === 'lg' ? memo.size : 'md',
+        height: typeof memo.height === 'number' && Number.isFinite(memo.height) ? widgetHeights[snapWidgetSize(memo.height)] : undefined,
         order: typeof memo.order === 'number' ? memo.order : index,
-        background: memoBackgrounds.some((bg) => bg.value === memo.background) ? memo.background : '#FFFFFF',
+        homeOrder: typeof memo.homeOrder === 'number' ? memo.homeOrder : (typeof memo.order === 'number' ? memo.order : index),
+        background: memo.background === '#FFFFFF' || memoBackgrounds.some((bg) => bg.value === memo.background)
+          ? (memo.background as MemoBackground)
+          : '#FFFFFF',
+        textColor: memo.textColor === '#2B2B2B' || memoTextColors.some((c) => c.value === memo.textColor)
+          ? (memo.textColor as MemoTextColor)
+          : '#2B2B2B',
         checklist: Boolean(memo.checklist),
         items: Array.isArray(memo.items) ? memo.items.map((item, i) => ({
           id: String(item.id || `item-${i}`),
@@ -232,26 +295,60 @@ export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined)
         fontSize: typeof memo.fontSize === 'number' ? memo.fontSize : 15,
       })).sort((a, b) => a.order - b.order).map((memo, index) => ({ ...memo, order: index }))
     : [];
-  const symbolColors: SymbolColors = Array.isArray(raw.symbolColors) && raw.symbolColors.length === 3
+  const rawColors: SymbolColors = Array.isArray(raw.symbolColors) && raw.symbolColors.length === 3
     ? [
         Number.isInteger(raw.symbolColors[0]) ? raw.symbolColors[0] : defaultSymbolColors[0],
         Number.isInteger(raw.symbolColors[1]) ? raw.symbolColors[1] : defaultSymbolColors[1],
         Number.isInteger(raw.symbolColors[2]) ? raw.symbolColors[2] : defaultSymbolColors[2],
       ]
     : [...defaultSymbolColors];
+  const usedColors = new Set<number>();
+  const symbolColors = rawColors.map((color, idx) => {
+    const valid = color >= 0 && color < symbolPalette.length && !usedColors.has(color);
+    if (valid) {
+      usedColors.add(color);
+      return color;
+    }
+    const fallback = [defaultSymbolColors[idx], 0, 1, 2, 3, 4, 5].find((candidate) => !usedColors.has(candidate)) ?? idx;
+    usedColors.add(fallback);
+    return fallback;
+  }) as SymbolColors;
+  const active: PersonIndex = raw.active === 0 ? 0 : 1;
+  const legacyLooks = raw.looks ?? {};
+  const legacyBackgrounds = raw.backgrounds ?? {};
+  const outfitSets: Partial<Record<PersonIndex, CoupleOutfitSet>> = { ...(raw.outfitSets ?? {}) };
+  if (!outfitSets[active] && (legacyLooks[0] || legacyLooks[1] || legacyBackgrounds[active])) {
+    outfitSets[active] = {
+      male: legacyLooks[0],
+      female: legacyLooks[1],
+      background: legacyBackgrounds[active],
+    };
+  }
+  const memoCategories = Array.isArray(raw.memoCategories)
+    ? Array.from(
+        new Set(
+          raw.memoCategories
+            .filter((item): item is string => typeof item === 'string')
+            .map((item) => item.trim().slice(0, 20))
+            .filter((item) => item.length > 0 && item !== '전체'),
+        ),
+      )
+    : [];
   return {
     ...emptyCoupleJournal,
     ...raw,
     names,
     bubbles,
-    active: raw.active === 0 ? 0 : 1,
-    looks: raw.looks ?? {},
-    backgrounds: raw.backgrounds ?? {},
+    active,
+    outfitSets,
+    looks: legacyLooks,
+    backgrounds: legacyBackgrounds,
     records: Array.isArray(raw.records) ? raw.records : [],
     authors: raw.authors ?? {},
     comments: raw.comments ?? {},
     media: raw.media ?? {},
     memos,
+    memoCategories,
     symbolColors,
     searchHistory: raw.searchHistory ?? {},
     homeLayout: { showFeed: raw.homeLayout?.showFeed ?? true },
@@ -267,6 +364,36 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
     names: [...demoNames],
     bubbles: ['오늘 하루도 화이팅!', '글자수는 최대 20자가 좋을 것 같아요!'],
     active: 1,
+    outfitSets: {
+      // 파트너(현산)가 직접 꾸민 커플 코디 세트 — Figma 데이로그 2의 다른 코디 예시
+      0: {
+        male: {
+          kit: 'male',
+          studio: {
+            bang: 'male-bang-04',
+            side: 'male-side-03',
+            eye: 'male-eye-04',
+            brow: 'male-brow-02',
+            mouth: 'male-mouth-05',
+            top: 'male-top-05',
+            bottom: 'male-bottom-03',
+          },
+        },
+        female: {
+          kit: 'female',
+          studio: {
+            bang: 'bang-04',
+            side: 'side-12',
+            eye: 'eye-01',
+            brow: 'brow-03',
+            mouth: 'mouth-07',
+            top: 'top-03',
+            bottom: 'bottom-07',
+          },
+        },
+        background: 'transparent',
+      },
+    },
     records: [
       {
         ...makeDaylogDraft(plusDays(today, -1)),
@@ -327,6 +454,7 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
       'demo-visit': [
         { id: 'demo-comment-1', author: 0, note: '오늘 너무 즐거웠어' },
         { id: 'demo-comment-2', author: 1, note: '다음에 날 좋을 때 또 가자요 >.<' },
+        { id: 'demo-comment-3', author: 0, note: '회전목마 앞에서 찍은 사진 진짜 잘 나왔다!' },
       ],
     },
     media: {
@@ -337,6 +465,7 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
       'sample-palace': 'image/jpeg',
       'sample-night-walk': 'image/jpeg',
     },
+    memoCategories: ['요리'],
     memos: [
       {
         id: 'memo-movies',
@@ -345,9 +474,11 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
         owner: 2,
         pinned: true,
         collapsed: false,
-        size: 'md',
+        size: 'lg',
         order: 0,
-        background: '#FFFBEE',
+        homeOrder: 0,
+        background: '#FFFFFF',
+        textColor: '#AA4141',
         checklist: true,
         items: [
           { id: 'mv-1', text: '군체', done: false },
@@ -364,11 +495,13 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
         title: '떡꼬치 소스 😋',
         body: '-케첩 2큰술, 고추장 1큰술, 설탕 1큰술, 올리고당 1큰술, 간장 0.5큰술\n\n레시피\n떡을 끓는 물에 살짝 데치기\n떡을 꼬치에 끼우기',
         owner: 2,
+        category: '요리',
         pinned: true,
         collapsed: false,
         size: 'md',
         order: 1,
-        background: '#F6FFF5',
+        homeOrder: 1,
+        background: '#FFFFFF',
         checklist: false,
         items: [],
         images: [],
@@ -383,7 +516,9 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
         collapsed: false,
         size: 'md',
         order: 2,
+        homeOrder: 2,
         background: '#FFFFFF',
+        textColor: '#35984F',
         checklist: true,
         items: [
           { id: 'td-1', text: '마트가서 장보기', done: false },
@@ -403,7 +538,9 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
         collapsed: false,
         size: 'md',
         order: 3,
+        homeOrder: 3,
         background: '#FFFFFF',
+        textColor: '#C57D09',
         checklist: true,
         items: [
           { id: 'sh-1', text: '커피머신', done: false },
@@ -421,6 +558,7 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
         collapsed: true,
         size: 'sm',
         order: 4,
+        homeOrder: 4,
         background: '#FFFFFF',
         checklist: true,
         items: [
@@ -439,6 +577,7 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
         collapsed: false,
         size: 'md',
         order: 5,
+        homeOrder: 5,
         background: '#FFFFFF',
         checklist: false,
         items: [],

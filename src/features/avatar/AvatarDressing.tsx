@@ -1,5 +1,5 @@
 import { Check, Download, RotateCcw, Undo2, X } from 'lucide-react-native';
-import { createContext, useContext, useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type Svg from 'react-native-svg';
 import type { AvatarKit, AvatarLook, StudioAvatarLook } from '../../shared/domain/model';
@@ -9,14 +9,31 @@ import {
 } from './avatarStudio';
 import { Button, colors, fonts, Notice, Sheet, touchTarget, ui, useLayout } from '../../shared/ui/ui';
 
-export const AvatarLooks = createContext<Record<string, AvatarLook> | undefined>(undefined);
+export type CoupleOutfitDraft = {
+  male: StudioAvatarLook;
+  female: StudioAvatarLook;
+  background: string;
+};
 
-type Draft = { look: StudioAvatarLook; past: StudioAvatarLook[]; listRevision: number };
+type Draft = {
+  male: StudioAvatarLook;
+  female: StudioAvatarLook;
+  past: { male: StudioAvatarLook; female: StudioAvatarLook }[];
+  listRevision: number;
+};
 type OpeningOption = { key: string; id: string | null; listHeight?: number; contentHeight?: number; frame?: { y: number; height: number }; positioned?: boolean };
 const optionPadding = 7;
 
-function initialDraft(saved: AvatarLook | undefined, avatar: number): Draft {
-  return { look: saved ? resolveStudioLook(saved, avatar) : studioDefault(avatar), past: [], listRevision: 0 };
+function resolveSet(saved?: { male?: AvatarLook; female?: AvatarLook }): { male: StudioAvatarLook; female: StudioAvatarLook } {
+  return {
+    male: saved?.male ? resolveStudioLook(saved.male, 0) : studioDefault(0, 'male'),
+    female: saved?.female ? resolveStudioLook(saved.female, 1) : studioDefault(1, 'female'),
+  };
+}
+
+function initialDraft(saved?: { male?: AvatarLook; female?: AvatarLook }): Draft {
+  const pair = resolveSet(saved);
+  return { male: pair.male, female: pair.female, past: [], listRevision: 0 };
 }
 
 function sameLook(left: StudioAvatarLook, right: StudioAvatarLook) {
@@ -32,30 +49,26 @@ const avatarBackgrounds = [
 ] as const;
 
 export function AvatarDressing({
-  userId,
   name,
-  avatar,
+  initialSide = 'female',
+  outfitSet,
   close,
   save,
-  companion,
-  background,
 }: {
-  userId: string;
   name: string;
-  avatar: number;
+  initialSide?: AvatarKit;
+  outfitSet?: { male?: AvatarLook; female?: AvatarLook; background?: string };
   close: () => void;
-  save: (userId: string, look?: AvatarLook, background?: string) => Promise<void>;
-  companion?: StudioAvatarLook;
-  background?: string;
+  save: (next: CoupleOutfitDraft) => Promise<void>;
 }) {
-  const saved = useContext(AvatarLooks)?.[userId];
   const { columns, height, width } = useLayout();
   const { fontScale } = useWindowDimensions();
   const largeChoices = fontScale >= 1.4;
-  const [draft, setDraft] = useState(() => initialDraft(saved, avatar));
+  const [draft, setDraft] = useState(() => initialDraft(outfitSet));
+  const [side, setSide] = useState<AvatarKit>(initialSide);
   const [group, setGroup] = useState<StudioSection>('bang');
   const [mode, setMode] = useState<'avatar' | 'background'>('avatar');
-  const [draftBackground, setDraftBackground] = useState(background ?? 'transparent');
+  const [draftBackground, setDraftBackground] = useState(outfitSet?.background ?? 'transparent');
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean }>();
@@ -67,19 +80,21 @@ export function AvatarDressing({
   const shortPortrait = !columns && height < 540;
   const limitedHeight = !columns && height < 660;
   const referenceScale = Math.min(1.06, width / 412);
-  const figureWidth = companion && !shortPortrait
+  const figureWidth = !shortPortrait
     ? Math.max(64, Math.min(147 * referenceScale, (columns ? width * 0.39 : width - 40) * 0.44, height * (limitedHeight ? 0.18 : 0.30)))
-    : columns
-      ? Math.max(64, Math.min(220, ((height - 195) * studioWidth) / studioHeight))
-      : shortPortrait ? 76 : Math.max(76, Math.min(176, height * 0.215));
-  const kit = studioKit(draft.look);
+    : 76;
+  const activeLook = draft[side];
+  const kit = side;
   const listKey = `${kit}:${group}:${draft.listRevision}`;
-  if (openingOption.current?.key !== listKey) openingOption.current = { key: listKey, id: draft.look.studio[group] };
+  if (openingOption.current?.key !== listKey) openingOption.current = { key: listKey, id: activeLook.studio[group] };
   const initialOption = openingOption.current;
-  const options = studioParts(draft.look)[group];
+  const options = studioParts(activeLook)[group];
   const wrapCategories = !columns && !limitedHeight && width - 40 < touchTarget * studioSections.length;
-  const baseline = initialDraft(saved, avatar).look;
-  const lookDirty = !sameLook(draft.look, baseline) || draftBackground !== (background ?? 'transparent');
+  const baseline = resolveSet(outfitSet);
+  const lookDirty =
+    !sameLook(draft.male, baseline.male) ||
+    !sameLook(draft.female, baseline.female) ||
+    draftBackground !== (outfitSet?.background ?? 'transparent');
   const choices = group === 'brow' ? [{ id: null, label: '선택 안 함', thumb: undefined }, ...options] : options;
 
   function showOpeningOption(option: OpeningOption | undefined) {
@@ -95,11 +110,8 @@ export function AvatarDressing({
   }
 
   function selectKit(next: AvatarKit) {
-    if (next === kit) return;
-    edit((_current, past) =>
-      [...past].reverse().find((look) => studioKit(look) === next) ??
-      (studioKit(baseline) === next ? baseline : studioDefault(avatar, next)),
-    );
+    if (next === side) return;
+    setSide(next);
   }
 
   function selectPart(part: string | null) {
@@ -118,14 +130,19 @@ export function AvatarDressing({
     radio.focus();
   }
 
-  function edit(change: (current: StudioAvatarLook, past: StudioAvatarLook[]) => StudioAvatarLook, revealSelection = false) {
+  function edit(change: (current: StudioAvatarLook) => StudioAvatarLook, revealSelection = false) {
     setMessage(undefined);
-    setDraft(({ look, past, listRevision }) => {
-      const next = change(look, past);
+    setDraft(({ male, female, past, listRevision }) => {
+      const current = side === 'male' ? male : female;
+      const next = change(current);
       const revision = listRevision + Number(revealSelection);
-      return sameLook(next, look)
-        ? { look, past, listRevision: revision }
-        : { look: next, past: [...past.slice(-29), look], listRevision: revision };
+      if (sameLook(next, current)) return { male, female, past, listRevision: revision };
+      return {
+        male: side === 'male' ? next : male,
+        female: side === 'female' ? next : female,
+        past: [...past.slice(-29), { male, female }],
+        listRevision: revision,
+      };
     });
   }
 
@@ -134,19 +151,21 @@ export function AvatarDressing({
     setDraft((current) => {
       const previous = current.past.at(-1);
       if (!previous) return current;
+      const changedActive = previous[side].studio[group] !== current[side].studio[group];
       return {
-        look: previous,
+        male: previous.male,
+        female: previous.female,
         past: current.past.slice(0, -1),
-        listRevision: current.listRevision + Number(previous.studio[group] !== current.look.studio[group]),
+        listRevision: current.listRevision + Number(changedActive),
       };
     });
   }
 
-  async function submit(next?: AvatarLook) {
+  async function submit() {
     setBusy(true);
     setMessage(undefined);
     try {
-      await save(userId, next, draftBackground);
+      await save({ male: draft.male, female: draft.female, background: draftBackground });
       close();
     } catch {
       setMessage({ text: '코디를 저장할 수 없어요. 다시 시도해 주세요.', error: true });
@@ -221,10 +240,10 @@ export function AvatarDressing({
           {message && <Notice text={message.text} error={message.error} />}
           <View style={styles.actions}>
             <Button title="" label="되돌리기" icon={Undo2} variant="quiet" disabled={actionsDisabled || draft.past.length === 0} onPress={undo} />
-            <Button title="" label="초기화" icon={RotateCcw} variant="quiet" disabled={actionsDisabled} onPress={() => edit(() => studioDefault(avatar, kit), true)} />
+            <Button title="" label="초기화" icon={RotateCcw} variant="quiet" disabled={actionsDisabled} onPress={() => edit(() => studioDefault(side === 'female' ? 1 : 0, side), true)} />
             <Button title="" label="PNG 저장" icon={Download} variant="quiet" disabled={actionsDisabled} onPress={() => void download()} />
             <View style={styles.referenceSave}>
-              <Button title="저장" label="코디 저장하기" icon={Check} disabled={actionsDisabled} onPress={() => void submit(draft.look)} />
+              <Button title="저장" label="코디 저장하기" icon={Check} disabled={actionsDisabled} onPress={() => void submit()} />
             </View>
           </View>
         </>
@@ -247,14 +266,27 @@ export function AvatarDressing({
             ))}
           </View>
           <View style={[styles.figures, !columns && styles.referenceFigures, { backgroundColor: draftBackground }]}>
-            <View style={{ width: figureWidth, aspectRatio: studioWidth / studioHeight }} testID="mannequin">
-              <StudioAvatar look={draft.look} svgRef={preview} />
-            </View>
-            {companion && !shortPortrait && (
-              <View style={[styles.companion, { width: figureWidth, aspectRatio: studioWidth / studioHeight }]}>
-                <StudioAvatar look={companion} />
-              </View>
-            )}
+            {(['male', 'female'] as const).map((target) => {
+              const selected = side === target;
+              return (
+                <Pressable
+                  key={target}
+                  accessibilityRole="button"
+                  accessibilityLabel={target === 'male' ? '남자 캐릭터 선택' : '여자 캐릭터 선택'}
+                  accessibilityState={{ selected }}
+                  onPress={() => selectKit(target)}
+                  style={[
+                    styles.figureSlot,
+                    { width: figureWidth, aspectRatio: studioWidth / studioHeight },
+                    !selected && styles.companion,
+                    selected && styles.figureActive,
+                  ]}
+                  testID={selected ? 'mannequin' : `mannequin-${target}`}
+                >
+                  <StudioAvatar look={draft[target]} svgRef={selected ? preview : undefined} />
+                </Pressable>
+              );
+            })}
           </View>
           {!shortPortrait && mode === 'avatar' && <View style={styles.referencePicker}>{kitPicker}</View>}
           {shortPortrait && (
@@ -322,7 +354,7 @@ export function AvatarDressing({
             >
               <View accessibilityRole="radiogroup" style={[styles.tiles, !columns && !largeChoices && styles.referenceTiles]}>
                 {choices.map((option, index) => {
-                  const active = draft.look.studio[group] === option.id;
+                  const active = activeLook.studio[group] === option.id;
                   return (
                     <Pressable
                       key={option.id ?? 'none'}
@@ -396,7 +428,9 @@ const styles = StyleSheet.create({
   figures: { flexDirection: 'row', gap: 8, alignItems: 'center', borderRadius: 16, padding: 6 },
   referenceFigures: { gap: 20, justifyContent: 'center' },
   referencePicker: { alignItems: 'center', marginTop: 4, marginBottom: 6 },
-  companion: { opacity: 0.45 },
+  figureSlot: { borderRadius: 14, borderWidth: 2, borderColor: 'transparent', padding: 2 },
+  figureActive: { borderColor: colors.primary },
+  companion: { opacity: 0.55 },
   kitOptions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   kitTarget: { minWidth: touchTarget, minHeight: touchTarget, justifyContent: 'center', alignItems: 'center' },
   kitLabel: { minWidth: 48, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, alignItems: 'center' },

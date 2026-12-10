@@ -17,9 +17,9 @@ import {
   shiftMonth, shortDateLabel, timeLabel, upcoming, validDate,
 } from '../src/shared/domain/model.ts';
 const {
-  bubbleMaxLength, defaultHomeLayout, defaultSymbolColors, emptyCoupleJournal,
+  bubbleMaxLength, clampWidgetHeight, defaultHomeLayout, defaultSymbolColors, emptyCoupleJournal,
   makeMemoDraft, makeSchedule, moveMemoToTarget, nextWidgetSize, normalizeJournal, reorderMemo,
-  seedCoupleJournal,
+  seedCoupleJournal, snapWidgetSize, widgetHeights, widgetMaxHeight, widgetMinHeight,
 } = await import('../src/features/couple-journal/coupleJournal.ts');
 import { assetMime, assetName, mediaMax } from '../src/services/media/media-types.ts';
 import { koreanHolidays, weekdayOf } from '../src/shared/domain/holidays.ts';
@@ -88,6 +88,8 @@ test('DayTwo journal normalization, widget ordering, sizing, and seeding stay co
   assert.equal(seeded.memos.filter((m) => m.pinned).length, 2);
   assert.equal(seeded.schedules.length, 5);
   assert.equal(seeded.records.length, 5);
+  assert.deepEqual(seeded.memoCategories, ['요리']);
+  assert.ok(seeded.outfitSets[0]?.male && seeded.outfitSets[0]?.female);
   assert.deepEqual(seeded.homeLayout, defaultHomeLayout);
   assert.deepEqual(seeded.symbolColors, defaultSymbolColors);
   assert.deepEqual(defaultSymbolColors, [1, 0, 2]);
@@ -101,15 +103,27 @@ test('DayTwo journal normalization, widget ordering, sizing, and seeding stay co
   assert.equal(draft.background, '#FFFFFF');
   assert.equal(makeSchedule('2026-12-10').endDate, '2026-12-10');
 
-  const reordered = reorderMemo(seeded.memos, 'memo-sauce', -1, (m) => m.pinned);
-  assert.equal(reordered[0].id, 'memo-sauce');
-  assert.equal(reordered[1].id, 'memo-movies');
+  assert.equal(clampWidgetHeight(20), widgetMinHeight);
+  assert.equal(clampWidgetHeight(999), widgetMaxHeight);
+  assert.equal(clampWidgetHeight(120), 120);
+  assert.equal(snapWidgetSize(46), 'sm');
+  assert.equal(snapWidgetSize(100), 'md');
+  assert.equal(snapWidgetSize(154), 'lg');
+  assert.equal(widgetHeights.sm + 8 + widgetHeights.md, widgetHeights.lg);
+
+  const reordered = reorderMemo(seeded.memos, 'memo-sauce', -1, (m) => m.pinned, 'homeOrder');
+  assert.equal(reordered.find((m) => m.id === 'memo-sauce')?.homeOrder, 0);
+  assert.equal(reordered.find((m) => m.id === 'memo-movies')?.homeOrder, 1);
+  // Home sort must stay independent from Memo Board sort (`order`)
+  assert.equal(reordered.find((m) => m.id === 'memo-movies')?.order, 0);
+  assert.equal(reordered.find((m) => m.id === 'memo-sauce')?.order, 1);
   assert.equal(moveMemoToTarget(seeded.memos, 'memo-movies', 'memo-movies').length, seeded.memos.length);
   assert.equal(moveMemoToTarget(seeded.memos, 'missing', 'memo-movies').length, seeded.memos.length);
-  const dragged = moveMemoToTarget(seeded.memos, 'memo-bucket', 'memo-movies', (m) => m.owner === 2);
+  const dragged = moveMemoToTarget(seeded.memos, 'memo-bucket', 'memo-movies', (m) => m.owner === 2, 'order');
   assert.equal(dragged[0].id, 'memo-bucket');
+  assert.equal(dragged.find((m) => m.id === 'memo-movies')?.homeOrder, 0);
   assert.equal(reorderMemo(seeded.memos, 'missing', -1).length, seeded.memos.length);
-  assert.equal(reorderMemo(seeded.memos, 'memo-movies', -1, (m) => m.pinned)[0].id, 'memo-movies');
+  assert.equal(reorderMemo(seeded.memos, 'memo-movies', -1, (m) => m.pinned).find((m) => m.id === 'memo-movies')?.order, 0);
 
   const normalized = normalizeJournal({
     active: 0,
@@ -123,26 +137,32 @@ test('DayTwo journal normalization, widget ordering, sizing, and seeding stay co
     authors: { r1: 0 },
     comments: { r1: [] },
     media: { img1: 'image/png' },
+    memoCategories: ['요리', ' 전체 ', '여행', '요리', ''],
     searchHistory: { calendar: ['여행'] },
     schedules: [],
     memos: [
-      { id: 'm1', title: '제목', body: '내용', owner: 0, pinned: true, size: 'lg', order: 3, background: '#FFFBEE', checklist: true, items: [{ id: 'i1', text: '할 일', done: true }], images: ['img1'], fontSize: 17 },
-      { id: '', title: undefined, body: undefined, owner: 9, pinned: false, size: 'sm', order: undefined, background: '#000', checklist: false, items: undefined, images: [123] },
+      { id: 'm1', title: '제목', body: '내용', owner: 0, pinned: true, size: 'lg', order: 3, background: '#FFFBEE', textColor: '#AA4141', checklist: true, items: [{ id: 'i1', text: '할 일', done: true }], images: ['img1'], fontSize: 17 },
+      { id: '', title: undefined, body: undefined, owner: 9, pinned: false, size: 'sm', order: undefined, background: '#000', textColor: '#123', checklist: false, items: undefined, images: [123] },
       { id: 'm3', title: '중간', body: '', owner: 1, pinned: false, size: 'md', order: 0, background: '#FFFFFF', checklist: false, items: [{ id: '', text: undefined, done: false }], images: [] },
     ],
   });
   assert.equal(normalized.bubbles[0].length, bubbleMaxLength);
   assert.equal(normalized.active, 0);
+  assert.equal(normalized.outfitSets[0]?.background, '#FFF0F6');
   assert.equal(normalized.names[0], 'A');
   assert.deepEqual(normalized.symbolColors, [2, 3, 4]);
   assert.equal(normalized.homeLayout.showFeed, false);
+  assert.deepEqual(normalized.memoCategories, ['요리', '여행']);
   assert.equal(normalized.memos[0].id, 'm3');
   assert.equal(normalized.memos[1].id, 'memo-1');
   assert.equal(normalized.memos[1].background, '#FFFFFF');
   assert.equal(normalized.memos[2].size, 'lg');
   assert.equal(normalized.memos[2].fontSize, 17);
   assert.deepEqual(normalizeJournal(null), emptyCoupleJournal);
-  assert.deepEqual(normalizeJournal({ names: [undefined, undefined], bubbles: [undefined, undefined], symbolColors: [0, 0, 0] }).symbolColors, [0, 0, 0]);
+  // Duplicate symbol colors are automatically rebalanced to unique shared indices
+  const deduped = normalizeJournal({ names: [undefined, undefined], bubbles: [undefined, undefined], symbolColors: [0, 0, 0] });
+  assert.equal(new Set(deduped.symbolColors).size, 3);
+  assert.equal(deduped.symbolColors[0], 0);
   assert.deepEqual(normalizeJournal({}).symbolColors, defaultSymbolColors);
 });
 

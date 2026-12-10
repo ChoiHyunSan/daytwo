@@ -58,57 +58,65 @@ export function SymbolColorEditor({
         </View>
       }
     >
-      {rows.map(([owner, title]) => (
-        <View key={owner} style={styles.group}>
-          <Text accessibilityRole="header" style={styles.groupTitle}>
-            {title}
-          </Text>
-          <View style={styles.palette}>
-            {symbolPalette.map(({ label, fill, ink }, color) => {
-              const selected = current[owner] === color;
-              const takenBy = current.findIndex((c, idx) => c === color && idx !== owner);
-              const disabled = takenBy >= 0;
-              return (
-                <View key={label} style={styles.swatchCol}>
-                  <Pressable
-                    accessibilityRole="radio"
-                    accessibilityLabel={`${title} ${label}`}
-                    accessibilityState={{ checked: selected, disabled }}
-                    aria-checked={selected}
-                    disabled={disabled}
-                    style={[styles.target, disabled && styles.dim]}
-                    onPress={() =>
-                      setCurrent((previous) => {
-                        const next: SymbolColors = [...previous];
-                        next[owner] = color;
-                        return next;
-                      })
-                    }
-                  >
-                    <View
-                      style={[
-                        styles.swatch,
-                        { backgroundColor: fill, borderColor: selected ? colors.primary : ink },
-                        selected && styles.swatchSelected,
-                      ]}
+      {rows.map(([owner, title]) => {
+        const readOnly = owner === partner;
+        return (
+          <View key={owner} style={styles.group}>
+            <View style={styles.groupHeader}>
+              <Text accessibilityRole="header" style={styles.groupTitle}>
+                {title}
+              </Text>
+              {readOnly && <Text style={styles.readOnlyHint}>상대방 폰에서 변경</Text>}
+            </View>
+            <View style={styles.palette}>
+              {symbolPalette.map(({ label, fill, ink }, color) => {
+                const selected = current[owner] === color;
+                const takenBy = current.findIndex((c, idx) => c === color && idx !== owner);
+                const disabled = readOnly || takenBy >= 0;
+                return (
+                  <View key={label} style={styles.swatchCol}>
+                    <Pressable
+                      accessibilityRole="radio"
+                      accessibilityLabel={`${title} ${label}`}
+                      accessibilityState={{ checked: selected, disabled }}
+                      aria-checked={selected}
+                      disabled={disabled}
+                      style={[styles.target, !selected && disabled && styles.dim]}
+                      onPress={() =>
+                        setCurrent((previous) => {
+                          const next: SymbolColors = [...previous];
+                          next[owner] = color;
+                          return next;
+                        })
+                      }
                     >
-                      {selected && <Check size={20} color={colors.primary} strokeWidth={2.5} />}
-                    </View>
-                  </Pressable>
-                  <Text style={styles.takenLabel}>{takenBy >= 0 ? ownerLabel(takenBy) : ' '}</Text>
-                </View>
-              );
-            })}
+                      <View
+                        style={[
+                          styles.swatch,
+                          { backgroundColor: fill, borderColor: selected ? colors.primary : ink },
+                          selected && styles.swatchSelected,
+                        ]}
+                      >
+                        {selected && <Check size={20} color={colors.primary} strokeWidth={2.5} />}
+                      </View>
+                    </Pressable>
+                    <Text style={styles.takenLabel}>{takenBy >= 0 ? ownerLabel(takenBy) : ' '}</Text>
+                  </View>
+                );
+              })}
+            </View>
           </View>
-        </View>
-      ))}
+        );
+      })}
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
   group: { gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  groupHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   groupTitle: { fontFamily: fonts.strong, fontSize: 15, color: colors.subInk, letterSpacing: -0.2 },
+  readOnlyHint: { fontFamily: fonts.body, fontSize: 11, color: colors.muted, letterSpacing: -0.1 },
   palette: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 },
   swatchCol: { alignItems: 'center', width: touchTarget },
   target: { width: touchTarget, height: touchTarget, justifyContent: 'center', alignItems: 'center' },

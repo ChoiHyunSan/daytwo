@@ -1,46 +1,48 @@
 import { randomUUID } from 'expo-crypto';
-import { launchImageLibraryAsync } from 'expo-image-picker';
 import {
-  Bold, Check, ImagePlus, Italic, ListChecks, Palette, Plus, Trash2, Underline, X,
+  Check, Image as ImageIcon, Italic, Plus, SquareCheck, Trash2, Type, Underline, X,
 } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { assetMime } from '../../services/media/media-types';
-import { removeAsset, storeAsset } from '../../services/media/media';
-import { Button, colors, fonts, IconButton, Notice, Sheet, SwitchRow, touchTarget, ui } from '../../shared/ui/ui';
+import { removeAsset } from '../../services/media/media';
+import { Button, colors, fonts, IconButton, Notice, Sheet, SwitchRow, ui } from '../../shared/ui/ui';
 import {
-  memoBackgrounds, type MemoBackground, type MemoCheckItem, type MemoNote, type MemoOwner, type PersonIndex,
+  memoBackgrounds, memoTextColors, type MemoBackground, type MemoCheckItem, type MemoNote, type MemoTextColor,
 } from './coupleJournal';
 import { PhotoMedia } from './CouplePhotos';
 
 export function QuickMemoEditor({
   memo,
-  active,
-  defaultOwner = 2,
+  defaultCategory,
+  categories,
   media,
+  onAddCategory,
   close,
   save,
   erase,
 }: {
   memo?: MemoNote;
-  active: PersonIndex;
-  defaultOwner?: MemoOwner;
+  defaultCategory?: string;
+  categories: string[];
   media: Record<string, string>;
+  onAddCategory: (name: string) => void;
   close: () => void;
   save: (memo: MemoNote, files: Record<string, string>) => Promise<void>;
   erase?: (id: string) => Promise<void>;
 }) {
   const [title, setTitle] = useState(memo?.title ?? '');
   const [body, setBody] = useState(memo?.body ?? '');
-  const [owner, setOwner] = useState<MemoOwner>(memo?.owner ?? defaultOwner);
+  const [category, setCategory] = useState<string | undefined>(memo?.category ?? defaultCategory);
+  const [addingCat, setAddingCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
   const [pinned, setPinned] = useState(memo?.pinned ?? false);
   const [background, setBackground] = useState<MemoBackground>(memo?.background ?? '#FFFFFF');
-  const [showPalette, setShowPalette] = useState(false);
+  const [textColor, setTextColor] = useState<MemoTextColor>(memo?.textColor ?? '#2B2B2B');
+  const [openPalette, setOpenPalette] = useState<'background' | 'text' | null>(null);
   const [checklist, setChecklist] = useState(memo?.checklist ?? false);
   const [items, setItems] = useState<MemoCheckItem[]>(memo?.items ?? []);
-  const [newItemText, setNewItemText] = useState('');
   const [images, setImages] = useState<string[]>(memo?.images ?? []);
-  const [files, setFiles] = useState<Record<string, string>>({});
+  const [files] = useState<Record<string, string>>({});
   const [format, setFormat] = useState({
     bold: memo?.bold ?? false,
     underline: memo?.underline ?? false,
@@ -51,71 +53,72 @@ export function QuickMemoEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   const writing = useRef(false);
+  const itemRefs = useRef<Record<string, TextInput | null>>({});
 
   const dirty =
     title !== (memo?.title ?? '') ||
     body !== (memo?.body ?? '') ||
-    owner !== (memo?.owner ?? defaultOwner) ||
+    (category ?? '') !== (memo?.category ?? defaultCategory ?? '') ||
     pinned !== (memo?.pinned ?? false) ||
     background !== (memo?.background ?? '#FFFFFF') ||
+    textColor !== (memo?.textColor ?? '#2B2B2B') ||
     checklist !== (memo?.checklist ?? false) ||
     JSON.stringify(items) !== JSON.stringify(memo?.items ?? []) ||
     images.join() !== (memo?.images ?? []).join() ||
     format.bold !== (memo?.bold ?? false) ||
     format.underline !== (memo?.underline ?? false) ||
     format.italic !== (memo?.italic ?? false) ||
-    format.fontSize !== (memo?.fontSize ?? 15) ||
-    !!newItemText.trim();
+    format.fontSize !== (memo?.fontSize ?? 15);
 
   async function discard() {
     await Promise.allSettled(Object.entries(files).map(([id, mime]) => removeAsset(id, mime)));
     close();
   }
 
-  function addCheckItem() {
-    const clean = newItemText.trim();
-    if (!clean) return;
-    setChecklist(true);
-    setItems((prev) => [...prev, { id: randomUUID(), text: clean, done: false }]);
-    setNewItemText('');
+  function focusItem(id: string) {
+    requestAnimationFrame(() => itemRefs.current[id]?.focus());
   }
 
-  async function attachImage() {
-    if (writing.current || images.length >= 6) return;
-    writing.current = true;
-    setBusy(true);
-    setError('');
-    const stored: Record<string, string> = {};
-    try {
-      const result = await launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsMultipleSelection: true,
-        selectionLimit: 6 - images.length,
-        quality: 0.85,
-      });
-      if (result.canceled) return;
-      for (const asset of result.assets.slice(0, 6 - images.length)) {
-        const mime = assetMime(asset);
+  function toggleChecklistMode() {
+    setChecklist((prev) => {
+      const next = !prev;
+      if (next && items.length === 0) {
         const id = randomUUID();
-        await storeAsset(asset, id, mime);
-        stored[id] = mime;
+        setItems([{ id, text: '', done: false }]);
+        focusItem(id);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '이미지를 첨부할 수 없어요.');
-    } finally {
-      setFiles((prev) => ({ ...prev, ...stored }));
-      setImages((prev) => [...prev, ...Object.keys(stored)]);
-      writing.current = false;
-      setBusy(false);
-    }
+      return next;
+    });
+  }
+
+  function insertItemAfter(index: number) {
+    const id = randomUUID();
+    setChecklist(true);
+    setItems((prev) => {
+      const next = [...prev];
+      next.splice(index + 1, 0, { id, text: '', done: false });
+      return next;
+    });
+    focusItem(id);
+  }
+
+  function handleItemKeyPress(index: number, item: MemoCheckItem, key: string) {
+    // Samsung Notes behavior: Backspace deletes text normally; pressing Backspace again when empty removes the row
+    if (key !== 'Backspace' || item.text.length > 0) return;
+    const previousId = index > 0 ? items[index - 1]?.id : undefined;
+    setItems((prev) => {
+      const next = prev.filter((it) => it.id !== item.id);
+      if (next.length === 0) setChecklist(false);
+      return next;
+    });
+    if (previousId) focusItem(previousId);
   }
 
   async function submit() {
     if (writing.current) return;
-    const finalItems = [
-      ...items.map((item) => ({ ...item, text: item.text.trim() })).filter((item) => item.text),
-      ...(newItemText.trim() ? [{ id: randomUUID(), text: newItemText.trim(), done: false }] : []),
-    ];
+    const finalItems = items
+      .map((item) => ({ ...item, text: item.text.trim() }))
+      .filter((item) => item.text);
     if (!title.trim() && !body.trim() && !finalItems.length && !images.length) {
       setError('제목, 내용 또는 항목을 입력해 주세요.');
       return;
@@ -128,12 +131,16 @@ export function QuickMemoEditor({
         id: memo?.id || randomUUID(),
         title: title.trim(),
         body: body.trim(),
-        owner,
+        owner: memo?.owner ?? 2,
+        category,
         pinned,
         collapsed: memo?.collapsed ?? false,
         size: memo?.size ?? 'md',
+        height: memo?.height,
         order: memo?.order ?? 0,
+        homeOrder: memo?.homeOrder ?? 0,
         background,
+        textColor,
         checklist: checklist || finalItems.length > 0,
         items: finalItems,
         images,
@@ -204,7 +211,7 @@ export function QuickMemoEditor({
             onPress={() => setFormat((prev) => ({ ...prev, bold: !prev.bold }))}
             style={[styles.toolBtn, format.bold && styles.toolBtnActive]}
           >
-            <Bold size={18} color={format.bold ? colors.primary : colors.ink} />
+            <Type size={17} color={format.bold ? colors.primary : colors.ink} strokeWidth={format.bold ? 2.4 : 1.8} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -214,7 +221,7 @@ export function QuickMemoEditor({
             onPress={() => setFormat((prev) => ({ ...prev, underline: !prev.underline }))}
             style={[styles.toolBtn, format.underline && styles.toolBtnActive]}
           >
-            <Underline size={18} color={format.underline ? colors.primary : colors.ink} />
+            <Underline size={17} color={format.underline ? colors.primary : colors.ink} strokeWidth={1.8} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -224,7 +231,7 @@ export function QuickMemoEditor({
             onPress={() => setFormat((prev) => ({ ...prev, italic: !prev.italic }))}
             style={[styles.toolBtn, format.italic && styles.toolBtnActive]}
           >
-            <Italic size={18} color={format.italic ? colors.primary : colors.ink} />
+            <Italic size={17} color={format.italic ? colors.primary : colors.ink} strokeWidth={1.8} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -239,47 +246,74 @@ export function QuickMemoEditor({
             accessibilityLabel="체크리스트 형식"
             accessibilityState={{ selected: checklist }}
             aria-pressed={checklist}
-            onPress={() => setChecklist((prev) => !prev)}
+            onPress={toggleChecklistMode}
             style={[styles.toolBtn, checklist && styles.toolBtnActive]}
           >
-            <ListChecks size={18} color={checklist ? colors.primary : colors.ink} />
+            <SquareCheck size={17} color={checklist ? colors.primary : colors.ink} strokeWidth={1.8} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="메모 이미지 첨부"
-            disabled={busy || images.length >= 6}
-            onPress={() => void attachImage()}
-            style={[styles.toolBtn, (busy || images.length >= 6) && ui.disabled]}
+            accessibilityLabel="위젯 배경 색상"
+            accessibilityState={{ expanded: openPalette === 'background' }}
+            onPress={() => setOpenPalette((prev) => (prev === 'background' ? null : 'background'))}
+            style={[styles.toolBtn, openPalette === 'background' && styles.toolBtnActive]}
           >
-            <ImagePlus size={18} color={colors.ink} />
+            <View style={styles.bgColorIcon}>
+              <ImageIcon size={19} color={openPalette === 'background' ? colors.primary : colors.ink} strokeWidth={1.8} />
+              {background !== '#FFFFFF' && (
+                <View style={[styles.bgColorDot, { backgroundColor: background }]} />
+              )}
+            </View>
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="메모 배경색"
-            accessibilityState={{ expanded: showPalette }}
-            onPress={() => setShowPalette((prev) => !prev)}
-            style={[styles.toolBtn, showPalette && styles.toolBtnActive]}
+            accessibilityLabel="글씨 색상"
+            accessibilityState={{ expanded: openPalette === 'text' }}
+            onPress={() => setOpenPalette((prev) => (prev === 'text' ? null : 'text'))}
+            style={[styles.toolBtn, openPalette === 'text' && styles.toolBtnActive]}
           >
-            <Palette size={18} color={showPalette ? colors.primary : colors.ink} />
+            <View style={styles.textColorIcon}>
+              <Text style={[styles.textColorGlyph, { color: textColor }]}>T</Text>
+              <View style={[styles.textColorBar, { backgroundColor: textColor }]} />
+            </View>
           </Pressable>
         </View>
-        {showPalette && (
-          <View style={styles.paletteRow}>
-            {memoBackgrounds.map((bg) => {
-              const selected = bg.value === background;
-              return (
-                <Pressable
-                  key={bg.value}
-                  accessibilityRole="radio"
-                  accessibilityLabel={`배경색 ${bg.label}`}
-                  accessibilityState={{ checked: selected }}
-                  onPress={() => { setBackground(bg.value); setShowPalette(false); }}
-                  style={[styles.swatch, { backgroundColor: bg.value }, selected && styles.swatchSelected]}
-                >
-                  {selected && <Check size={14} color={colors.primary} />}
-                </Pressable>
-              );
-            })}
+        {openPalette !== null && (
+          <View style={styles.paletteAnchor}>
+            <View
+              pointerEvents="none"
+              style={[
+                styles.palettePointer,
+                openPalette === 'background' ? styles.palettePointerBg : styles.palettePointerText,
+              ]}
+            />
+            <View style={styles.paletteBubble}>
+              {(openPalette === 'background' ? memoBackgrounds : memoTextColors).map((swatch) => {
+                const isBg = openPalette === 'background';
+                const selected = isBg ? swatch.value === background : swatch.value === textColor;
+                return (
+                  <Pressable
+                    key={swatch.value}
+                    accessibilityRole="radio"
+                    accessibilityLabel={isBg ? `위젯 배경 ${swatch.label}` : `글씨 색상 ${swatch.label}`}
+                    accessibilityState={{ checked: selected }}
+                    onPress={() => {
+                      if (isBg) {
+                        setBackground((prev) => (prev === swatch.value ? '#FFFFFF' : (swatch.value as MemoBackground)));
+                      } else {
+                        setTextColor((prev) => (prev === swatch.value ? '#2B2B2B' : (swatch.value as MemoTextColor)));
+                      }
+                      setOpenPalette(null);
+                    }}
+                    style={[styles.swatch, { backgroundColor: swatch.value }]}
+                  >
+                    {selected && (
+                      <Check size={14} color={isBg ? '#2B2B2B' : colors.white} strokeWidth={2.4} />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
         )}
       </View>
@@ -292,16 +326,25 @@ export function QuickMemoEditor({
           value={title}
           maxLength={80}
           onChangeText={(val) => { setTitle(val); setError(''); }}
-          style={styles.titleInput}
+          style={[styles.titleInput, { color: textColor }]}
         />
         {!!title && (
-          <IconButton label="제목 지우기" icon={X} onPress={() => setTitle('')} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="제목 지우기"
+            onPress={() => setTitle('')}
+            style={({ pressed }) => [styles.titleClearTarget, pressed && ui.dim]}
+          >
+            <View style={styles.titleClearCircle}>
+              <X size={11} color={colors.muted} strokeWidth={2.2} />
+            </View>
+          </Pressable>
         )}
       </View>
 
       {(checklist || items.length > 0) && (
         <View style={styles.checklistSection}>
-          {items.map((item) => (
+          {items.map((item, index) => (
             <View key={item.id} style={styles.checkEditRow}>
               <Pressable
                 accessibilityRole="checkbox"
@@ -311,45 +354,34 @@ export function QuickMemoEditor({
                 style={styles.checkTarget}
               >
                 <View style={[styles.checkCircle, item.done && styles.checkCircleDone]}>
-                  {item.done && <Check size={12} color={colors.completed} strokeWidth={2.5} />}
+                  {item.done && <Check size={11} color={colors.completed} strokeWidth={2.4} />}
                 </View>
               </Pressable>
               <TextInput
-                accessibilityLabel="체크 항목 내용"
+                ref={(node) => { itemRefs.current[item.id] = node; }}
+                accessibilityLabel={`체크 항목 ${index + 1}`}
+                placeholder={index === 0 ? '할 일을 입력하세요' : ''}
+                placeholderTextColor={colors.muted}
                 value={item.text}
                 maxLength={80}
+                blurOnSubmit={false}
+                returnKeyType="next"
                 onChangeText={(text) => setItems((prev) => prev.map((it) => it.id === item.id ? { ...it, text } : it))}
+                onSubmitEditing={() => insertItemAfter(index)}
+                onKeyPress={({ nativeEvent }) => handleItemKeyPress(index, item, nativeEvent.key)}
                 style={[styles.checkInput, item.done && styles.checkInputDone]}
-              />
-              <IconButton
-                label={`${item.text || '항목'} 삭제`}
-                icon={X}
-                onPress={() => setItems((prev) => prev.filter((it) => it.id !== item.id))}
               />
             </View>
           ))}
-          <View style={styles.addItemRow}>
-            <TextInput
-              accessibilityLabel="새 체크 항목"
-              placeholder="할 일을 입력하고 추가하세요"
-              placeholderTextColor={colors.muted}
-              value={newItemText}
-              maxLength={80}
-              onChangeText={setNewItemText}
-              onSubmitEditing={addCheckItem}
-              returnKeyType="done"
-              style={styles.newItemInput}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="항목 추가"
-              onPress={addCheckItem}
-              style={({ pressed }) => [styles.addItemBtn, pressed && ui.pressed]}
-            >
-              <Plus size={16} color={colors.primary} />
-              <Text style={styles.addItemBtnText}>추가</Text>
-            </Pressable>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="체크 항목 추가"
+            onPress={() => insertItemAfter(items.length - 1)}
+            style={({ pressed }) => [styles.addCheckLine, pressed && ui.pressed]}
+          >
+            <Plus size={14} color={colors.muted} strokeWidth={1.8} />
+            <Text style={styles.addCheckLineText}>항목 추가</Text>
+          </Pressable>
         </View>
       )}
 
@@ -381,6 +413,7 @@ export function QuickMemoEditor({
         style={[
           styles.bodyInput,
           {
+            color: textColor,
             fontFamily: format.bold ? fonts.strong : fonts.body,
             fontSize: format.fontSize,
             lineHeight: Math.round(format.fontSize * 1.5),
@@ -394,15 +427,75 @@ export function QuickMemoEditor({
       <View style={styles.metaSection}>
         <View style={styles.categories}>
           <Text style={styles.metaLabel}>카테고리</Text>
-          {([[active, '나'], [2, '함께']] as const).map(([value, name]) => (
-            <Button
-              key={value}
-              title={name}
-              variant={owner === value ? 'primary' : 'outline'}
-              onPress={() => setOwner(value)}
-            />
-          ))}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: !category }}
+            onPress={() => setCategory(undefined)}
+            style={[styles.catChip, !category && styles.catChipActive]}
+          >
+            <Text style={[styles.catChipText, !category && styles.catChipTextActive]}>없음</Text>
+          </Pressable>
+          {categories.map((name) => {
+            const selected = category === name;
+            return (
+              <Pressable
+                key={name}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => setCategory(name)}
+                style={[styles.catChip, selected && styles.catChipActive]}
+              >
+                <Text style={[styles.catChipText, selected && styles.catChipTextActive]}>{name}</Text>
+              </Pressable>
+            );
+          })}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="새 카테고리 추가"
+            onPress={() => setAddingCat((prev) => !prev)}
+            style={styles.catAddChip}
+          >
+            <Plus size={13} color={colors.primary} strokeWidth={2.2} />
+          </Pressable>
         </View>
+        {addingCat && (
+          <View style={styles.catAddRow}>
+            <TextInput
+              accessibilityLabel="메모 새 카테고리 이름"
+              placeholder="새 카테고리 입력"
+              placeholderTextColor={colors.muted}
+              value={newCatName}
+              maxLength={20}
+              onChangeText={setNewCatName}
+              onSubmitEditing={() => {
+                const clean = newCatName.trim().slice(0, 20);
+                if (clean && clean !== '전체') {
+                  onAddCategory(clean);
+                  setCategory(clean);
+                }
+                setNewCatName('');
+                setAddingCat(false);
+              }}
+              returnKeyType="done"
+              style={styles.catAddInput}
+            />
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                const clean = newCatName.trim().slice(0, 20);
+                if (clean && clean !== '전체') {
+                  onAddCategory(clean);
+                  setCategory(clean);
+                }
+                setNewCatName('');
+                setAddingCat(false);
+              }}
+              style={styles.catAddConfirm}
+            >
+              <Text style={styles.catAddConfirmText}>추가</Text>
+            </Pressable>
+          </View>
+        )}
         <SwitchRow label="홈탭 즐겨찾기" enabled={pinned} onChange={setPinned} />
 
         {!!memo?.id && !!erase && (
@@ -430,79 +523,149 @@ const styles = StyleSheet.create({
   },
   toolbarWrap: {
     alignItems: 'center',
-    gap: 8,
+    zIndex: 20,
   },
   toolbar: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    borderRadius: 22,
+    width: '100%',
+    maxWidth: 316,
+    height: 36,
+    borderRadius: 21,
     backgroundColor: '#FFF5F9',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderWidth: 1,
-    borderColor: '#F6DDE7',
+    paddingHorizontal: 10,
   },
   toolBtn: {
-    minWidth: 40,
-    minHeight: 40,
+    minWidth: 34,
+    height: 34,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 20,
-    paddingHorizontal: 6,
+    borderRadius: 17,
+    paddingHorizontal: 4,
   },
   toolBtnActive: {
     backgroundColor: colors.pressed,
   },
   fontSizeLabel: {
     fontFamily: fonts.strong,
-    fontSize: 13,
+    fontSize: 14,
     color: colors.ink,
   },
-  paletteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  swatch: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+  bgColorIcon: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  swatchSelected: {
-    borderColor: colors.primary,
-    borderWidth: 2,
+  bgColorDot: {
+    position: 'absolute',
+    right: -3,
+    bottom: -2,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#4A4A4A',
+  },
+  textColorIcon: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1,
+  },
+  textColorGlyph: {
+    fontFamily: fonts.strong,
+    fontSize: 15,
+    lineHeight: 16,
+  },
+  textColorBar: {
+    width: 15,
+    height: 2.5,
+    borderRadius: 1.5,
+  },
+  paletteAnchor: {
+    width: '100%',
+    maxWidth: 316,
+    alignItems: 'flex-end',
+    marginTop: 7,
+  },
+  palettePointer: {
+    position: 'absolute',
+    top: -6,
+    width: 12,
+    height: 12,
+    backgroundColor: colors.white,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderColor: '#DADADA',
+    transform: [{ rotate: '45deg' }],
+    zIndex: 2,
+  },
+  palettePointerBg: {
+    right: 60,
+  },
+  palettePointerText: {
+    right: 18,
+  },
+  paletteBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 174,
+    height: 44,
+    gap: 8,
+    borderRadius: 18,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: '#DADADA',
+    boxShadow: '0px 2px 8px rgba(80, 54, 64, 0.1)',
+  },
+  swatch: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#4A4A4A',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-    paddingBottom: 6,
+    minHeight: 44,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#DADADA',
+    backgroundColor: colors.white,
+    paddingLeft: 16,
+    paddingRight: 6,
   },
   titleInput: {
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.strong,
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 17,
+    lineHeight: 22,
     letterSpacing: -0.25,
     color: colors.ink,
     paddingVertical: 8,
   },
+  titleClearTarget: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleClearCircle: {
+    width: 19,
+    height: 19,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#D6CDD1',
+    backgroundColor: '#F5F1F3',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   checklistSection: {
-    gap: 6,
+    gap: 2,
   },
   checkEditRow: {
     flexDirection: 'row',
@@ -510,16 +673,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   checkTarget: {
-    width: 36,
-    height: 36,
+    width: 30,
+    height: 30,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkCircle: {
-    width: 19,
-    height: 19,
-    borderRadius: 10,
-    borderWidth: 1.5,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 1.3,
     borderColor: '#B5ABB0',
     alignItems: 'center',
     justifyContent: 'center',
@@ -532,47 +695,28 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.body,
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.ink,
-    paddingVertical: 6,
+    paddingVertical: 5,
   },
   checkInputDone: {
     color: '#A59DA1',
     textDecorationLine: 'line-through',
   },
-  addItemRow: {
+  addCheckLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 2,
+    gap: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 6,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
   },
-  newItemInput: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 42,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: '#FFFFFFCC',
+  addCheckLineText: {
     fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.ink,
-  },
-  addItemBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    minHeight: 42,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: colors.softPink,
-  },
-  addItemBtnText: {
-    fontFamily: fonts.strong,
     fontSize: 13,
-    color: colors.primary,
+    color: colors.muted,
   },
   imageStrip: {
     gap: 10,
@@ -611,7 +755,68 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 6,
+  },
+  catChip: {
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  catChipActive: {
+    borderColor: colors.primary,
+    backgroundColor: '#FFF3F8',
+  },
+  catChipText: {
+    fontFamily: fonts.strong,
+    fontSize: 12.5,
+    color: '#B38C9D',
+  },
+  catChipTextActive: {
+    color: colors.primary,
+  },
+  catAddChip: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E5B8CA',
+    backgroundColor: '#FFF3F8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catAddRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  catAddInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 36,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.ink,
+  },
+  catAddConfirm: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+  },
+  catAddConfirmText: {
+    fontFamily: fonts.strong,
+    fontSize: 12,
+    color: colors.white,
   },
   deleteBox: {
     padding: 12,

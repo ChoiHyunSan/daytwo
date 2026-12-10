@@ -1,0 +1,424 @@
+import { Calendar, ChevronRight, Crop, EyeOff, LayoutGrid, List, SquarePen, Trash2 } from 'lucide-react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { DaylogEntry, Mood } from '../../shared/domain/model';
+import { colors, fonts, touchTarget, ui } from '../../shared/ui/ui';
+import {
+  widgetHeights, widgetVerticalGap,
+  type CoupleJournal, type MemoNote, type PersonIndex, type SymbolColors, type WidgetSize,
+} from './coupleJournal';
+import { CouplePair } from './CouplePair';
+import { DraggableWidgetGrid } from './DraggableWidgetGrid';
+import { HomeFeed } from './HomeFeed';
+import { MemoCard, type WidgetEditMode } from './MemoCard';
+import { MenuOption, popoverStyles } from './MenuOption';
+
+export function HomeSettingsPopover({
+  homeEditMode,
+  showFeed,
+  onClose,
+  onToggleEditMode,
+  onToggleFeed,
+  onOpenMemoBoard,
+  onOpenRelationship,
+}: {
+  homeEditMode: WidgetEditMode;
+  showFeed: boolean;
+  onClose: () => void;
+  onToggleEditMode: (mode: Exclude<WidgetEditMode, null | 'pin'>) => void;
+  onToggleFeed: () => void;
+  onOpenMemoBoard: () => void;
+  onOpenRelationship: () => void;
+}) {
+  return (
+    <>
+      <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
+      <View style={popoverStyles.overlay}>
+        <View style={popoverStyles.card}>
+          <Text style={popoverStyles.title}>정렬</Text>
+          <MenuOption
+            icon={LayoutGrid}
+            title="순서 변경"
+            detail="메모 위젯의 순서를 변경해요."
+            active={homeEditMode === 'reorder'}
+            onPress={() => onToggleEditMode('reorder')}
+          />
+          <MenuOption
+            icon={Trash2}
+            title="위젯 삭제"
+            detail="선택한 위젯을 삭제해요."
+            active={homeEditMode === 'delete'}
+            onPress={() => onToggleEditMode('delete')}
+          />
+          <MenuOption
+            icon={Crop}
+            title="크기 변경"
+            detail="위젯 크기를 원하는 대로 조절해요."
+            active={homeEditMode === 'resize'}
+            onPress={() => onToggleEditMode('resize')}
+          />
+          <MenuOption
+            icon={EyeOff}
+            title={showFeed ? '데이로그 숨기기' : '데이로그 표시하기'}
+            detail="홈 화면에서 데이로그를 숨겨요."
+            active={!showFeed}
+            onPress={onToggleFeed}
+          />
+          <View style={popoverStyles.divider} />
+          <MenuOption
+            icon={List}
+            title="메모 전체 보기"
+            detail="모든 메모와 체크리스트를 관리해요."
+            onPress={onOpenMemoBoard}
+          />
+          <MenuOption
+            icon={Calendar}
+            title="디데이 설정"
+            detail="우리 이름과 처음 만난 날을 변경해요."
+            onPress={onOpenRelationship}
+          />
+        </View>
+      </View>
+    </>
+  );
+}
+
+export function HomeScreen({
+  data,
+  elapsed,
+  activeBubble,
+  pinnedMemos,
+  feed,
+  symbolColors,
+  showFeed,
+  columns,
+  lowLandscape,
+  width,
+  homeEditMode,
+  homeDragging,
+  randomOrder,
+  sortMenu,
+  onSetHomeEditMode,
+  onSetHomeDragging,
+  onOpenRelationship,
+  onOpenBubble,
+  onOpenWardrobe,
+  onOpenMemoBoard,
+  onOpenMemoEditor,
+  onToggleMemoItem,
+  onSetMemoSize,
+  onToggleMemoPin,
+  onDropReorderMemo,
+  onToggleSortMenu,
+  onSortFeed,
+  onAddRecord,
+  onOpenAuthor,
+  onViewRecord,
+  onChangeMood,
+}: {
+  data: CoupleJournal;
+  elapsed: number;
+  activeBubble: string;
+  pinnedMemos: MemoNote[];
+  feed: DaylogEntry[];
+  symbolColors: SymbolColors;
+  showFeed: boolean;
+  columns: boolean;
+  lowLandscape: boolean;
+  width: number;
+  homeEditMode: WidgetEditMode;
+  homeDragging: boolean;
+  randomOrder?: string[];
+  sortMenu: boolean;
+  onSetHomeEditMode: (mode: WidgetEditMode) => void;
+  onSetHomeDragging: (dragging: boolean) => void;
+  onOpenRelationship: () => void;
+  onOpenBubble: () => void;
+  onOpenWardrobe: () => void;
+  onOpenMemoBoard: () => void;
+  onOpenMemoEditor: (memo?: MemoNote, fromBoard?: boolean, category?: string) => void;
+  onToggleMemoItem: (memoId: string, itemId: string) => void;
+  onSetMemoSize: (memoId: string, size: WidgetSize) => void;
+  onToggleMemoPin: (memoId: string) => void;
+  onDropReorderMemo: (draggedId: string, targetId: string) => void;
+  onToggleSortMenu: () => void;
+  onSortFeed: (shuffle: boolean) => void;
+  onAddRecord: () => void;
+  onOpenAuthor: (authorIndex: PersonIndex) => void;
+  onViewRecord: (id: string, reply?: boolean) => void;
+  onChangeMood: (recordId: string, mood?: Mood) => void;
+}) {
+  const twoWidgetCols = pinnedMemos.length > 0 && width >= 330;
+  const leftWidgets = twoWidgetCols ? pinnedMemos.filter((_, idx) => idx % 2 === 1) : [];
+  const rightWidgets = twoWidgetCols ? pinnedMemos.filter((_, idx) => idx % 2 === 0) : pinnedMemos;
+
+  const renderHomeWidget = (memo: MemoNote) => (
+    <MemoCard
+      key={memo.id}
+      memo={memo}
+      context="home"
+      editMode={homeEditMode}
+      onOpen={() => onOpenMemoEditor(memo, false, memo.category)}
+      onOpenBoard={onOpenMemoBoard}
+      onToggleItem={(itemId) => onToggleMemoItem(memo.id, itemId)}
+      onResize={(nextSize) => onSetMemoSize(memo.id, nextSize)}
+      onResizeStateChange={onSetHomeDragging}
+      onDelete={() => onToggleMemoPin(memo.id)}
+    />
+  );
+
+  const quickMemoButton = (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => onOpenMemoEditor(undefined, false, undefined)}
+      style={({ pressed }) => [styles.memoButton, pressed && ui.pressed]}
+    >
+      <SquarePen size={14} color={colors.ink} strokeWidth={1.8} />
+      <Text numberOfLines={1} ellipsizeMode="tail" style={styles.memoButtonText}>
+        빠른 메모
+      </Text>
+    </Pressable>
+  );
+
+  return (
+    <ScrollView scrollEnabled={!homeDragging} contentContainerStyle={styles.home}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="함께한 날 편집"
+        onPress={onOpenRelationship}
+        style={({ pressed }) => [styles.dday, lowLandscape && styles.ddayLandscape, pressed && ui.pressed]}
+      >
+        <Text numberOfLines={1} ellipsizeMode="tail" style={styles.coupleName}>
+          {data.name || '우리의 디데이'}
+        </Text>
+        <Text style={[styles.count, lowLandscape && styles.countLandscape]}>
+          {data.firstDay ? (
+            elapsed >= 0 ? (
+              <>
+                <Text style={styles.numeral}>{elapsed + Number(data.includeFirstDay)}</Text>일째
+              </>
+            ) : (
+              `D−${Math.abs(elapsed)}`
+            )
+          ) : (
+            '만난 날 정하기'
+          )}
+        </Text>
+        {!!data.firstDay && <Text style={styles.firstDay}>{data.firstDay.replaceAll('-', '.')}</Text>}
+      </Pressable>
+
+      <View style={[styles.page, columns && styles.homeColumns]}>
+        <View style={columns ? ui.grow : undefined}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="말풍선 한마디 편집"
+            onPress={onOpenBubble}
+            style={({ pressed }) => [styles.homeQuote, pressed && ui.pressed]}
+          >
+            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.quoteText}>
+              {activeBubble}
+            </Text>
+            <View
+              pointerEvents="none"
+              style={[styles.quoteTail, data.active === 0 ? styles.quoteTailLeft : styles.quoteTailRight]}
+            />
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="아바타 꾸미기"
+            onPress={onOpenWardrobe}
+            style={({ pressed }) => pressed && ui.dim}
+          >
+            <CouplePair data={data} owner={data.active} />
+          </Pressable>
+
+          {homeEditMode && (
+            <View style={styles.homeEditBanner}>
+              <Text style={[ui.label, ui.grow]}>
+                {homeEditMode === 'reorder'
+                  ? '위젯을 끌어 원하는 위치에 놓으세요'
+                  : homeEditMode === 'resize'
+                    ? '위젯 아래 테두리를 위아래로 끌어 크기를 조절하세요'
+                    : '홈에서 숨길 위젯을 선택하세요'}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => onSetHomeEditMode(null)}
+                style={styles.donePill}
+              >
+                <Text style={styles.donePillText}>완료</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {homeEditMode === 'reorder' && pinnedMemos.length > 0 ? (
+            <View style={styles.widgetWrap}>
+              <DraggableWidgetGrid
+                items={pinnedMemos}
+                twoColumns={twoWidgetCols}
+                topLeftSlot={quickMemoButton}
+                renderCard={(memo) => renderHomeWidget(memo)}
+                onDrop={onDropReorderMemo}
+                onDragStateChange={onSetHomeDragging}
+              />
+            </View>
+          ) : twoWidgetCols ? (
+            <View style={styles.widgetGrid}>
+              <View style={styles.widgetCol}>
+                {quickMemoButton}
+                {leftWidgets.map(renderHomeWidget)}
+              </View>
+              <View style={styles.widgetCol}>{rightWidgets.map(renderHomeWidget)}</View>
+            </View>
+          ) : (
+            <View style={styles.widgetSingle}>
+              {quickMemoButton}
+              {pinnedMemos.map(renderHomeWidget)}
+            </View>
+          )}
+
+          {!pinnedMemos.length && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onOpenMemoBoard}
+              style={({ pressed }) => [styles.openBoardLink, pressed && ui.pressed]}
+            >
+              <Text style={styles.openBoardLinkText}>메모 · 체크리스트 전체 보기</Text>
+              <ChevronRight size={15} color={colors.muted} />
+            </Pressable>
+          )}
+        </View>
+
+        {showFeed && (
+          <HomeFeed
+            data={data}
+            feed={feed}
+            symbolColors={symbolColors}
+            columns={columns}
+            randomOrder={randomOrder}
+            sortMenu={sortMenu}
+            onToggleSortMenu={onToggleSortMenu}
+            onSortFeed={onSortFeed}
+            onAddRecord={onAddRecord}
+            onOpenAuthor={onOpenAuthor}
+            onViewRecord={onViewRecord}
+            onChangeMood={onChangeMood}
+          />
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  home: { flexGrow: 1, paddingBottom: 24 },
+  page: { paddingHorizontal: 20, paddingBottom: 20 },
+  dday: { paddingHorizontal: 28, paddingTop: 4, paddingBottom: 20, gap: 2 },
+  ddayLandscape: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  coupleName: { fontFamily: fonts.strong, fontSize: 15, lineHeight: 21, letterSpacing: -0.2, color: colors.ink },
+  count: { color: colors.primary, fontFamily: fonts.strong, fontSize: 34, lineHeight: 42, letterSpacing: -0.4 },
+  countLandscape: { fontSize: 28, lineHeight: 36 },
+  numeral: { fontFamily: fonts.number, letterSpacing: 0 },
+  firstDay: { fontFamily: fonts.number, fontSize: 13, color: '#333333', letterSpacing: 0.8, marginTop: 2 },
+  homeColumns: { flexDirection: 'row', gap: 20, alignItems: 'flex-start' },
+  homeQuote: {
+    alignSelf: 'center',
+    justifyContent: 'center',
+    minWidth: 72,
+    maxWidth: '88%',
+    minHeight: 38,
+    backgroundColor: colors.white,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1.3,
+    borderColor: colors.ink,
+    marginTop: 6,
+  },
+  quoteText: { fontFamily: fonts.strong, fontSize: 13, lineHeight: 18, letterSpacing: -0.2, color: colors.ink, textAlign: 'center' },
+  quoteTail: {
+    position: 'absolute',
+    bottom: -6,
+    width: 10,
+    height: 10,
+    borderBottomWidth: 1.3,
+    borderRightWidth: 1.3,
+    borderColor: colors.ink,
+    backgroundColor: colors.white,
+    transform: [{ rotate: '45deg' }],
+  },
+  quoteTailLeft: { left: '26%' },
+  quoteTailRight: { right: '26%' },
+  homeEditBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.softPink,
+    marginBottom: 8,
+  },
+  donePill: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+  },
+  donePillText: {
+    fontFamily: fonts.strong,
+    fontSize: 12,
+    color: colors.white,
+  },
+  widgetGrid: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginTop: 6,
+  },
+  widgetCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: widgetVerticalGap,
+  },
+  widgetSingle: {
+    gap: widgetVerticalGap,
+    marginTop: 6,
+  },
+  widgetWrap: {
+    marginTop: 6,
+  },
+  memoButton: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 7,
+    height: widgetHeights.sm,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.white,
+    boxShadow: '0px 1px 3px rgba(80, 54, 64, 0.08)',
+  },
+  memoButtonText: {
+    fontFamily: fonts.strong,
+    fontSize: 12.5,
+    letterSpacing: -0.2,
+    color: '#3A3939',
+  },
+  openBoardLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: touchTarget,
+    marginTop: 4,
+    borderRadius: 12,
+  },
+  openBoardLinkText: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.muted,
+  },
+});

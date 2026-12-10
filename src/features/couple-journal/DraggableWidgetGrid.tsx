@@ -1,105 +1,187 @@
 import { GripHorizontal } from 'lucide-react-native';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, PanResponder, Platform, StyleSheet, Text, View, type LayoutRectangle, type ViewStyle } from 'react-native';
-import { colors, fonts } from '../../shared/ui/ui';
-import type { MemoNote } from './coupleJournal';
+import { Animated, PanResponder, Platform, StyleSheet, View, type LayoutRectangle, type ViewStyle } from 'react-native';
+import { colors } from '../../shared/ui/ui';
+import { widgetVerticalGap, type MemoNote } from './coupleJournal';
 
-type RectMap = Record<string, LayoutRectangle>;
+type Rect = { x: number; y: number; width: number; height: number };
 
 export function DraggableWidgetGrid({
   items,
   twoColumns,
+  topLeftSlot,
   renderCard,
   onDrop,
   onDragStateChange,
 }: {
   items: MemoNote[];
   twoColumns: boolean;
+  topLeftSlot?: ReactNode;
   renderCard: (memo: MemoNote, isDragging: boolean) => ReactNode;
   onDrop: (draggedId: string, targetId: string) => void;
   onDragStateChange?: (dragging: boolean) => void;
 }) {
-  const [containerWidth, setContainerWidth] = useState(0);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const rects = useRef<RectMap>({});
+  const colOffsets = useRef<{ left: { x: number; y: number }; right: { x: number; y: number } }>({
+    left: { x: 0, y: 0 },
+    right: { x: 0, y: 0 },
+  });
+  const itemLayouts = useRef<Record<string, { col: 'left' | 'right'; rect: LayoutRectangle }>>({});
   const hoverRef = useRef<string | null>(null);
   const onDropRef = useRef(onDrop);
   onDropRef.current = onDrop;
   const onDragStateRef = useRef(onDragStateChange);
   onDragStateRef.current = onDragStateChange;
 
-  const gap = 10;
-  const cardWidth = twoColumns && containerWidth > 0 ? Math.floor((containerWidth - gap) / 2) : undefined;
+  // Match the exact column assignment used in normal display mode so entering/exiting reorder never jumps cards!
+  const leftItems = twoColumns
+    ? topLeftSlot
+      ? items.filter((_, idx) => idx % 2 === 1)
+      : items.filter((_, idx) => idx % 2 === 0)
+    : items;
+  const rightItems = twoColumns
+    ? topLeftSlot
+      ? items.filter((_, idx) => idx % 2 === 0)
+      : items.filter((_, idx) => idx % 2 === 1)
+    : [];
+
+  function absoluteRect(id: string): Rect | null {
+    const entry = itemLayouts.current[id];
+    if (!entry) return null;
+    const offset = colOffsets.current[entry.col];
+    return {
+      x: offset.x + entry.rect.x,
+      y: offset.y + entry.rect.y,
+      width: entry.rect.width,
+      height: entry.rect.height,
+    };
+  }
 
   function findDropTarget(id: string, dx: number, dy: number): string | null {
-    const origin = rects.current[id];
+    const origin = absoluteRect(id);
     if (!origin) return null;
-    const cx = origin.x + origin.width / 2 + dx;
-    const cy = origin.y + origin.height / 2 + dy;
+    const movedX = origin.x + dx;
+    const movedY = origin.y + dy;
+    const cx = movedX + origin.width / 2;
+    const cy = movedY + origin.height / 2;
     let bestId: string | null = null;
     let bestDist = Infinity;
-    for (const [otherId, rect] of Object.entries(rects.current)) {
-      if (otherId === id) continue;
-      const inside = cx >= rect.x - 10 && cx <= rect.x + rect.width + 10 && cy >= rect.y - 10 && cy <= rect.y + rect.height + 10;
-      const ocx = rect.x + rect.width / 2;
-      const ocy = rect.y + rect.height / 2;
-      const dist = Math.hypot(cx - ocx, cy - ocy);
+    for (const memo of items) {
+      if (memo.id === id) continue;
+      const rect = absoluteRect(memo.id);
+      if (!rect) continue;
+      const pad = 24;
+      const inside =
+        cx >= rect.x - pad &&
+        cx <= rect.x + rect.width + pad &&
+        cy >= rect.y - pad &&
+        cy <= rect.y + rect.height + pad;
+      const dist = Math.hypot(cx - (rect.x + rect.width / 2), cy - (rect.y + rect.height / 2));
       if (inside && dist < bestDist) {
         bestDist = dist;
-        bestId = otherId;
+        bestId = memo.id;
+      }
+    }
+    if (bestId) return bestId;
+
+    let bestOverlap = 0;
+    for (const memo of items) {
+      if (memo.id === id) continue;
+      const rect = absoluteRect(memo.id);
+      if (!rect) continue;
+      const ox = Math.max(0, Math.min(movedX + origin.width, rect.x + rect.width) - Math.max(movedX, rect.x));
+      const oy = Math.max(0, Math.min(movedY + origin.height, rect.y + rect.height) - Math.max(movedY, rect.y));
+      const area = ox * oy;
+      const minArea = Math.min(origin.width * origin.height, rect.width * rect.height);
+      if (minArea > 0 && area / minArea >= 0.25 && area > bestOverlap) {
+        bestOverlap = area;
+        bestId = memo.id;
       }
     }
     return bestId;
   }
 
+  function renderDraggable(memo: MemoNote, col: 'left' | 'right') {
+    const isDragging = draggingId === memo.id;
+    return (
+      <DraggableItem
+        key={memo.id}
+        memo={memo}
+        isDragging={isDragging}
+        isDropTarget={hoverId === memo.id && draggingId !== memo.id}
+        onMeasure={(rect) => {
+          itemLayouts.current[memo.id] = { col, rect };
+        }}
+        onStart={() => {
+          setDraggingId(memo.id);
+          hoverRef.current = null;
+          setHoverId(null);
+          onDragStateRef.current?.(true);
+        }}
+        onMove={(dx, dy) => {
+          const target = findDropTarget(memo.id, dx, dy);
+          if (target !== hoverRef.current) {
+            hoverRef.current = target;
+            setHoverId(target);
+          }
+        }}
+        onEnd={() => {
+          const target = hoverRef.current;
+          setDraggingId(null);
+          setHoverId(null);
+          hoverRef.current = null;
+          onDragStateRef.current?.(false);
+          if (target && target !== memo.id) onDropRef.current(memo.id, target);
+        }}
+      >
+        {renderCard(memo, isDragging)}
+      </DraggableItem>
+    );
+  }
+
+  if (!twoColumns) {
+    return (
+      <View
+        style={styles.singleCol}
+        onLayout={({ nativeEvent }) => {
+          colOffsets.current.left = { x: nativeEvent.layout.x, y: nativeEvent.layout.y };
+        }}
+      >
+        {topLeftSlot}
+        {leftItems.map((memo) => renderDraggable(memo, 'left'))}
+      </View>
+    );
+  }
+
+  const leftHasDragging = leftItems.some((m) => m.id === draggingId);
+  const rightHasDragging = rightItems.some((m) => m.id === draggingId);
+
   return (
-    <View
-      style={styles.grid}
-      onLayout={({ nativeEvent }) => setContainerWidth(nativeEvent.layout.width)}
-    >
-      {items.map((memo) => (
-        <DraggableItem
-          key={memo.id}
-          memo={memo}
-          width={cardWidth}
-          fullWidth={!twoColumns}
-          isDragging={draggingId === memo.id}
-          isDropTarget={hoverId === memo.id && draggingId !== memo.id}
-          onMeasure={(layout) => { rects.current[memo.id] = layout; }}
-          onStart={() => {
-            setDraggingId(memo.id);
-            hoverRef.current = null;
-            setHoverId(null);
-            onDragStateRef.current?.(true);
-          }}
-          onMove={(dx, dy) => {
-            const target = findDropTarget(memo.id, dx, dy);
-            if (target !== hoverRef.current) {
-              hoverRef.current = target;
-              setHoverId(target);
-            }
-          }}
-          onEnd={() => {
-            const target = hoverRef.current;
-            setDraggingId(null);
-            setHoverId(null);
-            hoverRef.current = null;
-            onDragStateRef.current?.(false);
-            if (target && target !== memo.id) onDropRef.current(memo.id, target);
-          }}
-        >
-          {renderCard(memo, draggingId === memo.id)}
-        </DraggableItem>
-      ))}
+    <View style={styles.masonry}>
+      <View
+        style={[styles.col, leftHasDragging && styles.colRaised]}
+        onLayout={({ nativeEvent }) => {
+          colOffsets.current.left = { x: nativeEvent.layout.x, y: nativeEvent.layout.y };
+        }}
+      >
+        {topLeftSlot}
+        {leftItems.map((memo) => renderDraggable(memo, 'left'))}
+      </View>
+      <View
+        style={[styles.col, rightHasDragging && styles.colRaised]}
+        onLayout={({ nativeEvent }) => {
+          colOffsets.current.right = { x: nativeEvent.layout.x, y: nativeEvent.layout.y };
+        }}
+      >
+        {rightItems.map((memo) => renderDraggable(memo, 'right'))}
+      </View>
     </View>
   );
 }
 
 function DraggableItem({
   memo,
-  width,
-  fullWidth,
   isDragging,
   isDropTarget,
   onMeasure,
@@ -109,8 +191,6 @@ function DraggableItem({
   children,
 }: {
   memo: MemoNote;
-  width?: number;
-  fullWidth: boolean;
   isDragging: boolean;
   isDropTarget: boolean;
   onMeasure: (layout: LayoutRectangle) => void;
@@ -128,21 +208,29 @@ function DraggableItem({
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: (_, { dx, dy }) => Math.abs(dx) > 2 || Math.abs(dy) > 2,
+        onStartShouldSetPanResponderCapture: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponderCapture: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onShouldBlockNativeResponder: () => true,
         onPanResponderGrant: () => {
           callbacks.current.onStart();
-          Animated.spring(scale, { toValue: 1.03, speed: 30, bounciness: 0, useNativeDriver: Platform.OS !== 'web' }).start();
+          Animated.spring(scale, { toValue: 1.03, speed: 32, bounciness: 0, useNativeDriver: false }).start();
         },
         onPanResponderMove: (_, { dx, dy }) => {
           translate.setValue({ x: dx, y: dy });
           callbacks.current.onMove(dx, dy);
         },
         onPanResponderRelease: () => {
+          translate.stopAnimation();
+          scale.stopAnimation();
           translate.setValue({ x: 0, y: 0 });
           scale.setValue(1);
           callbacks.current.onEnd();
         },
         onPanResponderTerminate: () => {
+          translate.stopAnimation();
+          scale.stopAnimation();
           translate.setValue({ x: 0, y: 0 });
           scale.setValue(1);
           callbacks.current.onEnd();
@@ -154,28 +242,23 @@ function DraggableItem({
   return (
     <Animated.View
       testID={`draggable-memo-${memo.id}`}
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={`${memo.title || '제목 없는 메모'} 드래그하여 순서 변경`}
       onLayout={({ nativeEvent }) => onMeasure(nativeEvent.layout)}
       style={[
         styles.itemWrap,
-        fullWidth ? styles.fullWidth : width ? { width } : styles.halfFallback,
+        webDragStyle,
         isDropTarget && styles.dropTarget,
         isDragging && styles.dragging,
         { transform: [...translate.getTranslateTransform(), { scale }] },
       ]}
       {...pan.panHandlers}
     >
-      <View
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={`${memo.title || '제목 없는 메모'} 드래그하여 순서 변경`}
-        style={[styles.gripBar, webDragStyle]}
-      >
-        <GripHorizontal size={16} color={isDragging ? colors.primary : colors.muted} />
-        <Text numberOfLines={1} style={[styles.gripText, isDragging && styles.gripTextActive]}>
-          끌어서 이동
-        </Text>
-      </View>
       <View pointerEvents="none">{children}</View>
+      <View pointerEvents="none" style={[styles.gripBadge, isDragging && styles.gripBadgeActive]}>
+        <GripHorizontal size={13} color={isDragging ? colors.white : colors.primary} strokeWidth={2} />
+      </View>
     </Animated.View>
   );
 }
@@ -185,53 +268,54 @@ const webDragStyle = Platform.OS === 'web'
   : undefined;
 
 const styles = StyleSheet.create({
-  grid: {
+  masonry: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
     alignItems: 'flex-start',
+    gap: 12,
   },
-  itemWrap: {
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-    gap: 4,
+  col: {
+    flex: 1,
+    minWidth: 0,
+    gap: widgetVerticalGap,
     zIndex: 1,
   },
-  fullWidth: {
-    width: '100%',
+  colRaised: {
+    zIndex: 30,
+    elevation: 20,
   },
-  halfFallback: {
-    flexBasis: '48%',
-    flexGrow: 1,
+  singleCol: {
+    gap: widgetVerticalGap,
+  },
+  itemWrap: {
+    position: 'relative',
+    borderRadius: 19,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    zIndex: 1,
   },
   dragging: {
-    zIndex: 40,
+    zIndex: 50,
+    elevation: 10,
     borderColor: colors.primary,
-    backgroundColor: '#FFFFFFF2',
-    boxShadow: '0px 10px 24px rgba(179, 40, 89, 0.22)',
+    boxShadow: '0px 10px 24px rgba(179, 40, 89, 0.24)',
   },
   dropTarget: {
     borderColor: colors.primary,
     borderStyle: 'dashed',
     backgroundColor: '#FFF3F8',
   },
-  gripBar: {
-    flexDirection: 'row',
+  gripBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#FFE8F1EE',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 5,
-    borderRadius: 12,
-    backgroundColor: colors.softPink,
   },
-  gripText: {
-    fontFamily: fonts.strong,
-    fontSize: 11,
-    color: colors.subInk,
-    letterSpacing: -0.15,
-  },
-  gripTextActive: {
-    color: colors.primary,
+  gripBadgeActive: {
+    backgroundColor: colors.primary,
   },
 });

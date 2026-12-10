@@ -9,7 +9,7 @@ import { CoupleDatePicker, firstCalendarDate as firstDate, lastCalendarDate as l
 
 const week = ['일', '월', '화', '수', '목', '금', '토'];
 const fullWeek = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
-const tapeHeight = 17;
+const tapeHeight = 14;
 
 function fullDateHeader(date: string) {
   const [y, m, d] = date.split('-').map(Number);
@@ -154,35 +154,40 @@ export function CoupleCalendar({
               {tapes
                 .filter(({ lane }) => lane < visibleLanes)
                 .map(({ item, start, end, lane, fromPrevious, toNext }) => (
-                  <Pressable
+                  <View
                     key={item.id}
-                    testID="schedule-tape"
-                    accessibilityRole="button"
-                    accessibilityLabel={`${item.title} 일정 열기`}
-                    onPress={() => edit(item)}
-                    style={({ pressed }) => [
-                      styles.tape,
+                    pointerEvents="box-none"
+                    style={[
+                      styles.tapeSlot,
                       {
                         left: `${(start * 100) / 7}%`,
                         width: `${((end - start + 1) * 100) / 7}%`,
                         top: lane * tapeHeight,
-                        backgroundColor: symbolPalette[palette[item.owner]]?.fill,
-                        borderTopLeftRadius: fromPrevious ? 0 : 4,
-                        borderBottomLeftRadius: fromPrevious ? 0 : 4,
-                        borderTopRightRadius: toNext ? 0 : 4,
-                        borderBottomRightRadius: toNext ? 0 : 4,
+                        paddingLeft: fromPrevious ? 0 : 1.5,
+                        paddingRight: toNext ? 0 : 1.5,
                       },
-                      pressed && ui.dim,
                     ]}
                   >
-                    <Text
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
-                      style={[styles.mark, { color: symbolPalette[palette[item.owner]]?.ink }]}
+                    <Pressable
+                      testID="schedule-tape"
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.title} 일정 열기`}
+                      onPress={() => edit(item)}
+                      style={({ pressed }) => [
+                        styles.tape,
+                        { backgroundColor: symbolPalette[palette[item.owner]]?.fill },
+                        pressed && ui.dim,
+                      ]}
                     >
-                      {item.title}
-                    </Text>
-                  </Pressable>
+                      <Text
+                        numberOfLines={1}
+                        ellipsizeMode="tail"
+                        style={[styles.mark, { color: symbolPalette[palette[item.owner]]?.ink }]}
+                      >
+                        {item.title}
+                      </Text>
+                    </Pressable>
+                  </View>
                 ))}
               {overflow.length > 0 && dayHeight >= 96 && (
                 <Text pointerEvents="none" style={[styles.overflow, { top: visibleLanes * tapeHeight }]}>
@@ -249,7 +254,7 @@ export function CoupleCalendar({
         onPress={() => add(selected)}
         style={({ pressed }) => [styles.add, pressed && ui.primaryPressed]}
       >
-        <Plus size={24} color={colors.white} />
+        <Plus size={22} color={colors.white} strokeWidth={2} />
       </Pressable>
       {picking && (
         <CoupleDatePicker
@@ -288,7 +293,7 @@ const styles = StyleSheet.create({
   day: { flex: 1, minHeight: touchTarget, minWidth: 0, paddingVertical: 2, alignItems: 'center' },
   dayText: { fontFamily: fonts.strong, fontSize: 13, lineHeight: 18, color: colors.ink },
   add: {
-    position: 'absolute', right: 20, bottom: 16, width: 54, height: 54, borderRadius: 27,
+    position: 'absolute', right: 18, bottom: 16, width: 48, height: 48, borderRadius: 24,
     backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center',
     boxShadow: '0px 3px 10px rgba(179, 40, 89, 0.28)',
   },
@@ -296,9 +301,10 @@ const styles = StyleSheet.create({
   dayToday: { backgroundColor: '#FFF0F6', borderWidth: 1, borderColor: '#E9B7C9' },
   daySelected: { backgroundColor: colors.primary },
   daySelectedText: { color: colors.white },
-  tapes: { position: 'absolute', left: 0, right: 0, top: 30, bottom: 0 },
-  tape: { position: 'absolute', height: tapeHeight - 2, justifyContent: 'center', paddingHorizontal: 4 },
-  mark: { fontSize: 10, fontFamily: fonts.strong, lineHeight: 13, letterSpacing: -0.2, includeFontPadding: false, textAlign: 'center' },
+  tapes: { position: 'absolute', left: 0, right: 0, top: 29, bottom: 0 },
+  tapeSlot: { position: 'absolute', height: tapeHeight - 2 },
+  tape: { flex: 1, justifyContent: 'center', paddingHorizontal: 3, borderRadius: 0 },
+  mark: { fontSize: 9.5, fontFamily: fonts.strong, lineHeight: 11.5, letterSpacing: -0.25, includeFontPadding: false, textAlign: 'center' },
   overflow: { position: 'absolute', right: 4, ...ui.muted, fontSize: 10, lineHeight: 13 },
   agenda: {
     borderTopWidth: StyleSheet.hairlineWidth,

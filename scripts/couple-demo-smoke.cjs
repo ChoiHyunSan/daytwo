@@ -48,22 +48,54 @@ async function verify(browser, viewport, capture) {
     await dialog.getByRole('button', { name: '저장', exact: true }).click();
     await text('오늘도 데이투와 함께!').waitFor();
 
-    // Home settings popover + Drag & Drop reorder (Figma 홈 4)
+    // Home settings popover + Drag & Drop reorder + Resize (Figma 홈 4)
+    const quickMemoBefore = await button('빠른 메모').boundingBox();
     await button('홈 설정').click();
     await text('메모 위젯의 순서를 변경해요.').waitFor();
     await shot('02-home-settings');
     await page.getByText('순서 변경', { exact: true }).click();
     await text('위젯을 끌어 원하는 위치에 놓으세요').waitFor();
     await shot('02b-home-drag-mode');
+    const quickMemoDuring = await button('빠른 메모').boundingBox();
+    assert.ok(quickMemoBefore && quickMemoDuring);
+    assert.ok(Math.abs(quickMemoDuring.width - quickMemoBefore.width) < 4, '빠른 메모 width should stay stable in reorder mode');
     const firstDrag = page.getByTestId('draggable-memo-memo-movies');
     const secondDrag = page.getByTestId('draggable-memo-memo-sauce');
+    await secondDrag.scrollIntoViewIfNeeded();
     const firstBox = await firstDrag.boundingBox();
     const secondBox = await secondDrag.boundingBox();
     assert.ok(firstBox && secondBox);
-    await page.mouse.move(secondBox.x + secondBox.width / 2, secondBox.y + 14);
+    if (firstBox.y >= 0 && firstBox.y + firstBox.height <= viewport.height - 54 && secondBox.y >= 0 && secondBox.y + secondBox.height <= viewport.height - 54) {
+      await page.mouse.move(secondBox.x + secondBox.width / 2, secondBox.y + secondBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2, { steps: 10 });
+      await page.mouse.up();
+      await page.waitForTimeout(120);
+      const secondAfter = await secondDrag.boundingBox();
+      assert.ok(secondAfter);
+      if (viewport.width >= 330) {
+        assert.ok(Math.abs(secondAfter.x - firstBox.x) < 12, 'Dragged memo should swap columns cleanly on Home');
+      }
+    }
+    await button('완료').click();
+
+    // Home resize mode check (border drag snaps 46 / 100 / 154)
+    await button('홈 설정').click();
+    await page.getByText('크기 변경', { exact: true }).click();
+    await text('위젯 아래 테두리를 위아래로 끌어 크기를 조절하세요').waitFor();
+    await shot('02c-home-resize-mode');
+    const homeResizeHandle = page.getByTestId('resize-border-memo-sauce');
+    await homeResizeHandle.scrollIntoViewIfNeeded();
+    const hrBefore = await homeResizeHandle.boundingBox();
+    assert.ok(hrBefore);
+    const homeDragDy = hrBefore.y + 65 > viewport.height - 64 ? -65 : 65;
+    await page.mouse.move(hrBefore.x + hrBefore.width / 2, hrBefore.y + hrBefore.height / 2);
     await page.mouse.down();
-    await page.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2, { steps: 10 });
+    await page.mouse.move(hrBefore.x + hrBefore.width / 2, hrBefore.y + hrBefore.height / 2 + homeDragDy, { steps: 8 });
     await page.mouse.up();
+    await page.waitForTimeout(100);
+    const hrAfter = await homeResizeHandle.boundingBox();
+    assert.ok(hrAfter && Math.abs(hrAfter.y - hrBefore.y) > 30, 'Home widget bottom border drag should resize height');
     await button('완료').click();
 
     // Feed sort popover (Figma 홈 3)
@@ -80,28 +112,80 @@ async function verify(browser, viewport, capture) {
     await field('우리 이름').fill('현산 ❤️ 기연');
     await dialog.getByRole('button', { name: '저장', exact: true }).click();
 
-    // Unified Memo Board & Editor (Figma 메모 6 / 37 / 38 / 41)
+    // Unified Memo Board & Editor (Figma Compact-9/10 5-color background & text palettes)
     await button('빠른 메모').click();
     await field('제목').fill('주말 메모');
     await field('내용').fill('다음에 가 볼 카페 정리하기');
+    await dialog.getByRole('button', { name: '위젯 배경 색상', exact: true }).click();
+    await dialog.getByRole('radio', { name: '위젯 배경 크림', exact: true }).click();
+    await dialog.getByRole('button', { name: '글씨 색상', exact: true }).click();
     await shot('04-memo-editor');
+    await dialog.getByRole('radio', { name: '글씨 색상 레드', exact: true }).click();
     await dialog.getByRole('button', { name: '메모 저장', exact: true }).last().click();
 
     await button('메모 전체 보기').first().click();
     await dialog.getByRole('heading', { name: '메모', exact: true }).waitFor();
     await shot('05-memo-board');
-    await button('메모 위젯 설정').click();
+    // Custom category add & filter check (Compact-8)
+    await dialog.getByRole('button', { name: '카테고리 추가', exact: true }).click();
+    await dialog.getByRole('textbox', { name: '새 카테고리 이름', exact: true }).fill('여행');
+    await dialog.getByRole('button', { name: '카테고리 저장', exact: true }).click();
+    await dialog.getByRole('button', { name: '여행 카테고리', exact: true }).waitFor();
+    await dialog.getByRole('button', { name: '전체 카테고리', exact: true }).click();
+    // Direct star toggle on memo card controls Home visibility
+    await dialog.getByRole('button', { name: '주말 메모 홈에 표시', exact: true }).click();
+    await dialog.getByRole('button', { name: '주말 메모 홈 표시 해제', exact: true }).waitFor();
+    await dialog.getByRole('button', { name: '주말 메모 홈 표시 해제', exact: true }).click();
+    await dialog.getByRole('button', { name: '메모 위젯 설정', exact: true }).click();
     await text('위젯 순서를 바꿔보세요.').waitFor();
     await shot('06-memo-board-menu');
-    await button('메모 위젯 설정').click();
+    await page.getByText('순서 변경', { exact: true }).click();
+    await text('위젯을 끌어 원하는 위치에 놓으세요').waitFor();
+    const boardDragA = dialog.getByTestId('draggable-memo-memo-movies');
+    const boardDragB = dialog.getByTestId('draggable-memo-memo-sauce');
+    await boardDragB.scrollIntoViewIfNeeded();
+    const baBox = await boardDragA.boundingBox();
+    const bbBox = await boardDragB.boundingBox();
+    assert.ok(baBox && bbBox);
+    if (baBox.y >= 48 && bbBox.y >= 48 && bbBox.y + bbBox.height <= viewport.height - 54) {
+      await page.mouse.move(bbBox.x + bbBox.width / 2, bbBox.y + bbBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(baBox.x + baBox.width / 2, baBox.y + baBox.height / 2, { steps: 10 });
+      await page.mouse.up();
+    }
+    await dialog.getByRole('button', { name: '완료', exact: true }).click();
+
+    await dialog.getByRole('button', { name: '메모 위젯 설정', exact: true }).click();
+    await page.getByText('크기 변경', { exact: true }).click();
+    const borderHandle = dialog.getByLabel('주말 메모 하단 테두리 크기 조절', { exact: true });
+    await borderHandle.scrollIntoViewIfNeeded();
+    const hBox = await borderHandle.boundingBox();
+    assert.ok(hBox);
+    const boardDragDy = hBox.y + 65 > viewport.height - 64 ? -65 : 65;
+    await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2 + boardDragDy, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    const hBoxAfter = await borderHandle.boundingBox();
+    assert.ok(hBoxAfter && Math.abs(hBoxAfter.y - hBox.y) > 30, 'Memo board widget bottom border drag should resize height');
+    await dialog.getByRole('button', { name: '완료', exact: true }).click();
     await close();
 
-    // Calendar & Schedule Editor & Search (Figma 캘린더 1~7)
+    // Calendar & Schedule Editor & Settings & Search (Figma 캘린더 1~7)
     await tab('캘린더').click();
     await button('연도와 월 선택').waitFor();
     await shot('07-calendar');
+    await button('설정').click();
+    await dialog.getByRole('heading', { name: '설정', exact: true }).waitFor();
+    const calSettingsBox = await dialog.boundingBox();
+    assert.ok(calSettingsBox && calSettingsBox.height >= 180, 'Calendar settings sheet should not collapse');
+    await dialog.getByRole('button', { name: '디데이 설정', exact: true }).waitFor();
+    await close();
     await button('2026-12-09').click({ position: { x: 12, y: 12 } });
     await button('일정 추가').click();
+    const schedBox = await dialog.boundingBox();
+    assert.ok(schedBox && schedBox.height >= 240, 'ScheduleEditor sheet should not collapse');
     await field('일정 이름').fill('검증용 저녁 약속');
     await shot('08-schedule-editor');
     await dialog.getByRole('button', { name: '일정 저장', exact: true }).click();
@@ -112,26 +196,58 @@ async function verify(browser, viewport, capture) {
     await shot('09-calendar-search');
     await close();
 
-    // Daylog Gallery & Continuous Feed Detail (Figma 데이로그 1~9)
+    // Daylog Gallery (나 / 함께 / 파트너 via profile click) & Continuous Feed Detail (Figma 데이로그 1~10)
     await tab('사진').click();
+    await page.getByRole('heading', { name: '나', exact: true }).waitFor();
     await button('즐거웠던 롯데월드 데이트! 💏 🎠').waitFor();
     await shot('10-daylog-gallery');
     await button('즐거웠던 롯데월드 데이트! 💏 🎠').click();
     await dialog.getByRole('heading', { name: '기록', exact: true }).waitFor();
     await shot('11-daylog-detail');
-    await dialog.getByRole('button', { name: '코멘트 쓰기', exact: true }).first().click();
-    await field('코멘트').fill('로컬 테스트 코멘트');
-    await dialog.getByRole('button', { name: '코멘트 남기기', exact: true }).click();
-    await page.getByText(/로컬 테스트 코멘트/).waitFor();
-    await dialog.getByRole('button', { name: '로컬 테스트 코멘트 코멘트 삭제', exact: true }).click();
-    assert.equal(await page.getByText(/로컬 테스트 코멘트/).count(), 0);
+    // 2 comments preview + -더보기 opens full Comments sheet (데이로그 5)
+    await dialog.getByRole('button', { name: '댓글 3개 전체 보기', exact: true }).click();
+    const commentDialog = page.getByRole('dialog').last();
+    await commentDialog.getByRole('heading', { name: '댓글', exact: true }).waitFor();
+    await commentDialog.getByText(/회전목마 앞에서 찍은 사진/).waitFor();
+    await shot('11b-daylog-comments');
+    await commentDialog.getByRole('textbox', { name: '코멘트', exact: true }).fill('로컬 테스트 코멘트');
+    await commentDialog.getByRole('button', { name: '코멘트 남기기', exact: true }).click();
+    await commentDialog.getByText(/로컬 테스트 코멘트/).waitFor();
+    await commentDialog.getByRole('button', { name: '로컬 테스트 코멘트 코멘트 삭제', exact: true }).click();
+    assert.equal(await commentDialog.getByText(/로컬 테스트 코멘트/).count(), 0);
+    await commentDialog.getByRole('button', { name: '닫기', exact: true }).click();
+    // 3-dot menu on own post -> 게시물 삭제 / 게시물 편집 (데이로그 6)
+    await dialog.getByRole('button', { name: '기연 게시물 메뉴', exact: true }).first().click();
+    await dialog.getByRole('button', { name: '게시물 편집', exact: true }).waitFor();
+    await dialog.getByRole('button', { name: '게시물 삭제', exact: true }).waitFor();
+    await dialog.getByRole('button', { name: '기연 게시물 메뉴', exact: true }).first().click();
     await close();
 
-    // Profile, Symbol Colors, Avatar Dressing
+    // Switch to 함께 tab & navigate to 파트너 Daylog via detail profile click
+    await tab('함께 데이로그').click();
+    await page.getByRole('heading', { name: '함께', exact: true }).waitFor();
+    await button('깨굴 클라이밍 ㅎㅎ').waitFor();
+    await button('깨굴 클라이밍 ㅎㅎ').click();
+    await dialog.getByRole('heading', { name: '기록', exact: true }).waitFor();
+    await dialog.getByRole('button', { name: '현산 데이로그 보기', exact: true }).first().click();
+    await page.getByRole('heading', { name: '파트너', exact: true }).waitFor();
+    await button('깨굴 클라이밍 ㅎㅎ').waitFor();
+    assert.equal(await button('기록 추가').count(), 0);
+    await shot('10b-daylog-partner');
+
+    // Profile, Settings gear, Symbol Colors (partner row read-only), Avatar Dressing (male + female couple set)
     await tab('프로필').click();
     await shot('12-profile');
-    await button('상징 색상 변경').click();
+    await button('설정').click();
+    await dialog.getByRole('heading', { name: '설정', exact: true }).waitFor();
+    const profSettingsBox = await dialog.boundingBox();
+    assert.ok(profSettingsBox && profSettingsBox.height >= 180, 'Profile settings sheet should not collapse');
+    await dialog.getByRole('button', { name: '상징 색상 변경', exact: true }).click();
     await dialog.getByRole('heading', { name: '색상 선택', exact: true }).waitFor();
+    const colorSheetBox = await dialog.boundingBox();
+    assert.ok(colorSheetBox && colorSheetBox.height >= 240, 'SymbolColorEditor sheet should not collapse');
+    assert.equal(await dialog.getByRole('radio', { name: '파트너 보라색', exact: true }).getAttribute('aria-disabled'), 'true');
+    assert.equal(await dialog.getByRole('radio', { name: '나 보라색', exact: true }).getAttribute('aria-disabled'), 'true');
     await shot('13-symbol-colors');
     await close();
 
@@ -140,6 +256,8 @@ async function verify(browser, viewport, capture) {
     await mannequin.waitFor({ state: 'visible' });
     await shot('14-avatar-dressing');
     await page.getByRole('radio', { name: '앞머리 5', exact: true }).click();
+    await button('남자 캐릭터').click();
+    await page.getByRole('radio', { name: '앞머리 3', exact: true }).click();
     await button('코디 저장하기').click();
 
     // Reload persistence check
