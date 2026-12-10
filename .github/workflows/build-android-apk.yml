@@ -1,0 +1,168 @@
+name: Build Android APK
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref (branch, tag, or SHA) to build
+        type: string
+        default: ""
+      release_tag:
+        description: GitHub Release tag to attach built APKs to (empty skips release upload)
+        type: string
+        default: ""
+      variants:
+        description: JSON array of Android variants to build (production, demo)
+        type: string
+        default: '["production","demo"]'
+      abis:
+        description: Comma-separated Android ABIs to package
+        type: string
+        default: "arm64-v8a"
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: APK variant to build
+        type: choice
+        default: both
+        options:
+          - both
+          - production
+          - demo
+      abis:
+        description: Comma-separated Android ABIs to package
+        type: string
+        default: "arm64-v8a"
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Resolve build matrix
+    runs-on: ubuntu-latest
+    outputs:
+      variants: ${{ steps.resolve.outputs.variants }}
+      abis: ${{ steps.resolve.outputs.abis }}
+    steps:
+      - name: Resolve variants and ABIs
+        id: resolve
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CALL_VARIANTS: ${{ inputs.variants }}
+          DISPATCH_VARIANT: ${{ inputs.variant }}
+          INPUT_ABIS: ${{ inputs.abis }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_call" ]]; then
+            variants="${CALL_VARIANTS:-[\"production\",\"demo\"]}"
+          else
+            case "${DISPATCH_VARIANT:-both}" in
+              both) variants='["production","demo"]' ;;
+              production) variants='["production"]' ;;
+              demo) variants='["demo"]' ;;
+              *) echo "Unsupported variant: $DISPATCH_VARIANT" >&2; exit 1 ;;
+            esac
+          fi
+          abis="${INPUT_ABIS:-arm64-v8a}"
+          echo "variants=$variants" >> "$GITHUB_OUTPUT"
+          echo "abis=$abis" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build APK (${{ matrix.variant }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJson(needs.prepare.outputs.variants) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Configure Android release signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
+            keystore_path="$RUNNER_TEMP/daytwo-release.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+            chmod 600 "$keystore_path"
+            echo "DAYTWO_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
+            echo "Using release keystore from GitHub Secrets."
+          elif [[ -n "$RELEASE_TAG" ]]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is required for tagged release builds."
+            exit 1
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not configured; falling back to default debug signing."
+          fi
+
+      - name: Build Android APK
+        shell: bash
+        env:
+          DAYTWO_BUILD_IN_PLACE: "1"
+          DAYTWO_ANDROID_ABIS: ${{ needs.prepare.outputs.abis }}
+          DAYTWO_OUTPUT_DIR: artifacts/android
+          DAYTWO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DAYTWO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DAYTWO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          bash scripts/build-android-apk.sh "${{ matrix.variant }}"
+          ls -lh artifacts/android/
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: daytwo-android-${{ matrix.variant }}-apk
+          path: |
+            artifacts/android/*.apk
+            artifacts/android/*.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Attach APK to GitHub Release
+        if: ${{ inputs.release_tag != '' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          for attempt in 1 2 3; do
+            if gh release upload "$RELEASE_TAG" artifacts/android/*.apk artifacts/android/*.sha256 --clobber; then
+              exit 0
+            fi
+            echo "Release upload attempt $attempt failed; retrying..."
+            sleep $((attempt * 3))
+          done
+          exit 1
+
+      - name: Clean up temporary keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/daytwo-release.keystore"
