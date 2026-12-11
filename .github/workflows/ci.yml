@@ -20,10 +20,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -39,6 +39,11 @@ jobs:
 
       - name: Native adapter tests and coverage
         run: npm run test:coverage:native
+
+      - name: Verify Expo configs (production & demo)
+        run: |
+          npx expo config --type introspect >/dev/null
+          EXPO_PUBLIC_APP_VARIANT=demo npx expo config --type introspect >/dev/null
 
       - name: Verify wardrobe assets
         run: npm run assets:wardrobe:check

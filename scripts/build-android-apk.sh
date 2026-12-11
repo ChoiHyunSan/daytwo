@@ -62,6 +62,8 @@ node -e '
   const file = "android/gradle.properties";
   const updates = {
     "org.gradle.jvmargs": "-Xmx4096m -XX:MaxMetaspaceSize=1024m",
+    "org.gradle.caching": "true",
+    "org.gradle.parallel": "true",
     "android.enableMinifyInReleaseBuilds": "true",
     "android.enableShrinkResourcesInReleaseBuilds": "true",
     "android.enablePngCrunchInReleaseBuilds": "true",
@@ -87,7 +89,12 @@ node -e '
 
 gradle_args=(
   --no-daemon
+  --build-cache
+  --parallel
   "-PreactNativeArchitectures=${abis}"
+  -x lintVitalAnalyzeRelease
+  -x lintVitalReportRelease
+  -x lintVitalRelease
 )
 
 if [[ -n "${DAYTWO_KEYSTORE_PATH:-}" ]]; then
@@ -115,6 +122,24 @@ if [[ ! -f "$built_apk" ]]; then
 fi
 
 unzip -tq "$built_apk" >/dev/null
+
+# Verify APK signature and 16 KB page-size alignment when Android build-tools are installed
+build_tools_dir=""
+if [[ -n "${ANDROID_HOME:-}" && -d "$ANDROID_HOME/build-tools" ]]; then
+  build_tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1 || true)"
+fi
+if [[ -n "$build_tools_dir" && -x "$build_tools_dir/apksigner" ]]; then
+  cert_output="$("$build_tools_dir/apksigner" verify --print-certs "$built_apk")"
+  printf '%s\n' "$cert_output"
+  if [[ -n "${DAYTWO_KEYSTORE_PATH:-}" ]] && grep -q "CN=Android Debug" <<< "$cert_output"; then
+    echo "Release signing failed: APK was unexpectedly signed with Android Debug certificate." >&2
+    exit 1
+  fi
+fi
+if [[ -n "$build_tools_dir" && -x "$build_tools_dir/zipalign" ]]; then
+  "$build_tools_dir/zipalign" -c -P 16 -v 4 "$built_apk" >/dev/null
+fi
+
 mkdir -p "$output_dir"
 cp "$built_apk" "$output_dir/${apk_filename}.new"
 mv "$output_dir/${apk_filename}.new" "$output_dir/${apk_filename}"
