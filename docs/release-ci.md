@@ -45,3 +45,25 @@ npm run build:android:apk:demo
 
 1. [.github/workflows/release-please.yml](../.github/workflows/release-please.yml)의 `variants: '["production","demo"]'` → `'["production"]'`
 2. [.github/workflows/build-android-apk.yml](../.github/workflows/build-android-apk.yml)의 `workflow_call` 기본값과 `workflow_dispatch` 선택지
+
+## 실서비스 출시 전 CI TODO
+
+### 1단계: 클로즈드 베타 직전
+- [ ] `ci.yml`에 웹 데모 Playwright 4해상도 스모크(`export:demo:web` + `test:demo`) 추가
+- [ ] `main` 브랜치 보호 규칙 적용(PR 필수·CI 통과 필수) 및 `release-please` GitHub App 토큰 전환(`action_required` 해소)
+- [ ] 크래시 리포팅(Sentry 등) 연동 및 CI에서 R8 `mapping.txt`·Hermes JS sourcemap 자동 업로드
+- [ ] ESLint/Prettier 검사, 의존성 취약점(`npm audit` / Dependabot), 시크릿 스캔(Gitleaks) 추가
+
+### 2단계: 스토어 첫 출시
+- [ ] Android Play Store용 AAB(`:app:bundleRelease`, 멀티 ABI `armeabi-v7a,arm64-v8a`) 빌드 및 Play App Signing(Upload Key) 분리
+- [ ] AAB 전환 시 `expo.useLegacyPackaging=false`·`android.enableBundleCompression=false`(Hermes `mmap` TTI 최적화) 전환 검토
+- [ ] iOS 릴리즈 빌드(`.ipa`) 및 App Store Connect API Key(`.p8`) 기반 서명 파이프라인 추가
+- [ ] `dev` / `staging` / `production` 환경 분리 및 프로덕션 시크릿용 GitHub Environments 승인 게이트 구성
+- [ ] Google Play Internal Testing / Apple TestFlight 자동 제출(Fastlane 또는 EAS Submit) 및 `CHANGELOG.md` 기반 릴리즈 노트 동기화
+- [ ] 스토어 정책 점검 자동화(권한 문구, iOS `PrivacyInfo.xcprivacy`, 오픈소스 라이선스 고지 생성)
+
+### 3단계: 실서비스 운영
+- [ ] Play Store 단계적 롤아웃(10% → 50% → 100%) 및 크래시 프리 세션률 임계치 알림
+- [ ] 긴급 JS/UI 패치용 `expo-updates`(EAS Update) 도입 및 `runtimeVersion` fingerprint 정책 적용
+- [ ] 번들·APK/AAB 용량 회귀 임계치 경고 자동화
+- [ ] 네이티브 E2E 스모크(Maestro 등) 및 `도토리데이-api` 연동 시 OpenAPI 계약 테스트 추가

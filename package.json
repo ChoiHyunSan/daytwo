@@ -20,6 +20,10 @@
     "test:demo": "node scripts/couple-demo-smoke.cjs",
     "assets:wardrobe": "node scripts/build-wardrobe-assets.cjs",
     "assets:wardrobe:check": "node scripts/build-wardrobe-assets.cjs --check",
+    "assets:drive:push": "node scripts/sync-drive-resources.cjs push",
+    "assets:drive:pull": "node scripts/sync-drive-resources.cjs pull",
+    "assets:drive:list": "node scripts/sync-drive-resources.cjs list",
+    "assets:drive:status": "node scripts/sync-drive-resources.cjs status",
     "test:wardrobe": "node scripts/wardrobe-audit.cjs",
     "test:coverage:native": "c8 --all --include='src/services/**/*.native.ts' --check-coverage --lines=90 --functions=90 --branches=90 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-test-module-mocks --test test/native-adapters.test.mjs",
     "test:review": "node scripts/couple-demo-smoke.cjs"

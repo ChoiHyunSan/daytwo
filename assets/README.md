@@ -21,3 +21,15 @@ npm run test:wardrobe
 - `fonts/`: Pretendard(Regular/Bold), IBM Plex Mono(SemiBold)
 - `prototype/`: 데모 변형(`EXPO_PUBLIC_APP_VARIANT=demo`) 전용 예시 사진 (프로덕션 번들 미포함)
 - 앱의 UI 아이콘은 Lucide(`lucide-react-native`)를 사용한다.
+
+## Google Drive 버전별 리소스 관리
+
+`assets/` 전체 리소스는 Google Drive의 `DayTwo-Resources/v<버전>/` 디렉터리로 버전 단위 동기화할 수 있다. 설정은 [drive-resources.config.json](../scripts/drive-resources.config.json), 실행 스크립트는 [sync-drive-resources.cjs](../scripts/sync-drive-resources.cjs)에 있다.
+
+```sh
+npm run assets:drive:push                 # 현재 프로젝트 버전(v1.0.0 등)으로 업로드/증분 갱신
+npm run assets:drive:push -- --dry-run    # 실제 업로드 없이 변경 계획만 확인
+npm run assets:drive:status               # 로컬 assets/와 Drive 버전 매니페스트 비교
+npm run assets:drive:list                 # Drive에 등록된 버전 목록 조회
+npm run assets:drive:pull -- --version v1.0.0 --out /tmp/daytwo-restore  # 특정 버전 복원 및 SHA-256 검증
+```

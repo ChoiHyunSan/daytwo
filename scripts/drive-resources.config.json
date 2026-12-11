@@ -1,0 +1,12 @@
+{
+  "rootFolderName": "DayTwo-Resources",
+  "rootFolderId": "1ivADV7U4TPsQK9nYA6Yu6kBnz2VkPUAD",
+  "roots": [
+    "assets"
+  ],
+  "excludeNames": [
+    ".DS_Store",
+    "Thumbs.db"
+  ],
+  "manifestFileName": "resource-manifest.json"
+}
