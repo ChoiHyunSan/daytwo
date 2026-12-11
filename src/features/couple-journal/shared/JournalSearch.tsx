@@ -14,7 +14,7 @@ function formatFullDate(date: string) {
 export type SearchItem = {
   id: string;
   date: string;
-  title: string;
+  title?: string;
   note: string;
   location?: string;
   category: number;
@@ -138,21 +138,14 @@ export function JournalSearch({
           <View style={styles.resultRow}>
             <View style={[styles.dot, { backgroundColor: symbolPalette[item.color]?.fill ?? colors.header }]} />
             <Text numberOfLines={1} ellipsizeMode="tail" style={[ui.label, ui.grow]}>
-              제목 ｜ {item.title}
+              {item.title ? `제목 ｜ ${item.title}` : item.note.replace(/\n+/g, ' ') || '사진 기록'}
             </Text>
           </View>
-          {(() => {
-            const cleanTitle = item.title.trim();
-            const cleanNote = (item.note ?? '').trim();
-            const rest = cleanTitle && cleanNote.startsWith(cleanTitle)
-              ? cleanNote.slice(cleanTitle.length).replace(/^\s*\n?/, '').trim()
-              : cleanNote;
-            return rest ? (
-              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.resultNote}>
-                메모 ｜ {rest.replace(/\n+/g, ' ')}
-              </Text>
-            ) : null;
-          })()}
+          {!!item.title && !!item.note.trim() && (
+            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.resultNote}>
+              메모 ｜ {item.note.trim().replace(/\n+/g, ' ')}
+            </Text>
+          )}
         </Pressable>
       ))}
     </Sheet>

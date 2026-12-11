@@ -346,6 +346,26 @@ export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined)
         ),
       )
     : [];
+  const records = Array.isArray(raw.records)
+    ? raw.records.map((entry, index) => {
+        const legacy = entry as Partial<DaylogEntry> & { title?: unknown };
+        const rawNote = typeof legacy.note === 'string' ? legacy.note : '';
+        const rawTitle = typeof legacy.title === 'string' ? legacy.title.trim() : '';
+        const note = !rawNote.trim()
+          ? rawTitle
+          : !rawTitle || rawNote.trim().startsWith(rawTitle)
+            ? rawNote
+            : `${rawTitle}\n${rawNote}`;
+        return {
+          id: String(legacy.id || `record-${index}`),
+          version: typeof legacy.version === 'number' ? legacy.version : 1,
+          date: typeof legacy.date === 'string' ? legacy.date : localDate(),
+          note,
+          location: typeof legacy.location === 'string' ? legacy.location : '',
+          media: Array.isArray(legacy.media) ? legacy.media.filter((id): id is string => typeof id === 'string') : [],
+        };
+      })
+    : [];
   return {
     ...emptyCoupleJournal,
     ...raw,
@@ -356,7 +376,7 @@ export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined)
     outfitSets,
     looks: legacyLooks,
     backgrounds: legacyBackgrounds,
-    records: Array.isArray(raw.records) ? raw.records : [],
+    records,
     authors: raw.authors ?? {},
     comments: raw.comments ?? {},
     media: raw.media ?? {},
@@ -412,27 +432,22 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
         ...makeDaylogDraft(plusDays(today, -1)),
         id: 'demo-visit',
         version: 1,
-        title: '즐거웠던 롯데월드 데이트! 💏 🎠',
         note: '즐거웠던 롯데월드 데이트! 💏 🎠\n눈치게임 성공해서 여유롭게 기구 탔음 야르~',
         location: '잠실 롯데월드',
-        mood: 'happy',
         media: ['sample-carousel', 'sample-evening'],
       },
       {
         ...makeDaylogDraft(today),
         id: 'demo-climbing',
         version: 1,
-        title: '깨굴 클라이밍 ㅎㅎ',
         note: '깨굴 클라이밍 ㅎㅎ\n처음 해봤는데 생각보다 너무 재밌었다!',
         location: '더클라임',
-        mood: 'happy',
         media: ['sample-climbing'],
       },
       {
         ...makeDaylogDraft(plusDays(today, -4)),
         id: 'demo-photo',
         version: 1,
-        title: '같이 남긴 사진',
         note: '우리 둘의 사진 한 장.',
         location: '익선동',
         media: ['sample-couple'],
@@ -441,7 +456,6 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
         ...makeDaylogDraft(plusDays(today, -6)),
         id: 'demo-palace',
         version: 1,
-        title: '경복궁 야간 산책',
         note: '비 오는 밤에 우산 쓰고 경복궁 구경!',
         location: '경복궁',
         media: ['sample-palace'],
@@ -450,7 +464,6 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
         ...makeDaylogDraft(plusDays(today, -7)),
         id: 'demo-night-walk',
         version: 1,
-        title: '밤 산책',
         note: '강아지 인형이랑 같이 걸었던 밤 산책.',
         location: '한강공원',
         media: ['sample-night-walk'],

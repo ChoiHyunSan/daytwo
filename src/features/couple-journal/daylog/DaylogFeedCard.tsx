@@ -146,7 +146,7 @@ export function DaylogFeedCard({
 
   async function shareRecord() {
     setMoreOpen(false);
-    const message = [entry.title, entry.note !== entry.title && entry.note, dateLabel(entry.date)].filter(Boolean).join('\n');
+    const message = [entry.note, dateLabel(entry.date)].filter(Boolean).join('\n');
     try {
       if (Platform.OS !== 'web') await Share.share({ message });
       else if (navigator.share) await navigator.share({ text: message });
@@ -193,7 +193,7 @@ export function DaylogFeedCard({
     }
   }
 
-  const displayBody = entry.note || entry.title;
+  const displayBody = entry.note;
   const needsExpand = displayBody.length > 72 || displayBody.split('\n').length > 2;
   const previewComments = comments.slice(0, 2);
   const hasMoreComments = comments.length > 2;

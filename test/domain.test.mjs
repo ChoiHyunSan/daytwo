@@ -13,7 +13,7 @@ registerHooks({
 
 import {
   anniversaryIn, calendarMonth, dateInput, dateLabel, dateTime,
-  daysBetween, localDate, makeDaylogDraft, moods, plusDays,
+  daysBetween, localDate, makeDaylogDraft, plusDays,
   shiftMonth, shortDateLabel, timeLabel, upcoming, validDate,
 } from '../src/shared/domain/model.ts';
 const {
@@ -69,8 +69,9 @@ test('civil dates, short labels, time labels and month grids remain stable', () 
   assert.equal(shiftMonth('2026-01-01', -1), '2025-12-01');
   assert.equal(calendarMonth('2026-12-01')[0], '2026-11-29');
   assert.equal(calendarMonth('2026-12-01').at(-1), '2027-01-09');
-  assert.deepEqual(moods, ['happy', 'okay', 'disappointed']);
   assert.equal(makeDaylogDraft('2026-12-10').date, '2026-12-10');
+  assert.equal('title' in makeDaylogDraft('2026-12-10'), false);
+  assert.equal('mood' in makeDaylogDraft('2026-12-10'), false);
 });
 
 test('upcoming milestones calculate 100-day intervals and annual anniversaries', () => {
@@ -133,7 +134,11 @@ test('DayTwo journal normalization, widget ordering, sizing, and seeding stay co
     homeLayout: { showFeed: false },
     looks: { 0: undefined },
     backgrounds: { 0: '#FFF0F6' },
-    records: [],
+    records: [
+      { id: 'r1', version: 2, date: '2026-12-08', title: '이전 제목', note: '본문 내용', location: '서울', media: ['img1', 42] },
+      { id: '', title: '제목만 있음', note: '', media: null },
+      { id: 'r3', version: 1, date: '2026-12-09', title: '중복', note: '중복\n이어쓰기', location: '', media: [] },
+    ],
     authors: { r1: 0 },
     comments: { r1: [] },
     media: { img1: 'image/png' },
@@ -158,6 +163,12 @@ test('DayTwo journal normalization, widget ordering, sizing, and seeding stay co
   assert.equal(normalized.memos[1].background, '#FFFFFF');
   assert.equal(normalized.memos[2].size, 'lg');
   assert.equal(normalized.memos[2].fontSize, 17);
+  assert.equal(normalized.records[0].note, '이전 제목\n본문 내용');
+  assert.equal(normalized.records[1].note, '제목만 있음');
+  assert.equal(normalized.records[2].note, '중복\n이어쓰기');
+  assert.deepEqual(normalized.records[0].media, ['img1']);
+  assert.equal('title' in normalized.records[0], false);
+  assert.equal('mood' in normalized.records[0], false);
   assert.deepEqual(normalizeJournal(null), emptyCoupleJournal);
   // Duplicate symbol colors are automatically rebalanced to unique shared indices
   const deduped = normalizeJournal({ names: [undefined, undefined], bubbles: [undefined, undefined], symbolColors: [0, 0, 0] });

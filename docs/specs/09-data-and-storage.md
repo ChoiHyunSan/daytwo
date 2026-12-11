@@ -5,7 +5,7 @@
 | **문서 ID** | `DATA` |
 | **관련 코드** | `src/features/couple-journal/coupleJournal.ts`, `src/shared/domain/model.ts`, `src/services/repository/`, `src/features/couple-journal/useCoupleJournal.ts` |
 | **연관 저장소** | `../도토리데이-api` (2단계 연동 예정) |
-| **최종 갱신** | `2026-12-11` |
+| **최종 갱신** | `2026-12-12` |
 
 > **Single Source of Truth**: 데이터 구조, 정규화·마이그레이션 규칙, 저장소 인터페이스, 2단계 API 확장 계약은 이 문서에만 정의한다.
 
@@ -24,7 +24,7 @@
 | `active` | `0 \| 1` | `1` |
 | `outfitSets` | `Partial<Record<0 \| 1, CoupleOutfitSet>>` | `{}` (`{ male?, female?, background? }`) |
 | `looks` / `backgrounds` | `Partial<Record<0 \| 1, ...>>` | 레거시 호환 필드 (`normalizeJournal`에서 `outfitSets`로 이관) |
-| `records` | `DaylogEntry[]` | `{ id, version, title, date, note, location, media[], mood? }` |
+| `records` | `DaylogEntry[]` | `{ id, version, date, note, location, media[] }` (레거시 `title`은 `normalizeJournal`에서 `note`로 병합, `mood` 제거) |
 | `authors` | `Record<string, 0 \| 1>` | `{}` (기록 ID → 작성자) |
 | `comments` | `Record<string, PhotoComment[]>` | `{}` (`{ id, author, note }`) |
 | `media` | `Record<string, string>` | `{}` (미디어 ID → MIME 타입) |
@@ -66,7 +66,7 @@
 | 상징 색상 (`symbolColors`) | 커플 공유 설정 동기화 + 서버 중복 충돌 검증(`409`) + 본인/함께 수정 권한 제어 |
 | 메모 · 체크리스트 · 카테고리 | 메모·카테고리 CRUD + 기기별 `homeOrder` / 공유 `order` 분리 정책 확정 |
 | 다일 일정 (`schedules`) | `endDate`, `owner(0/1/2)`, `location` 필드 동기화 |
-| 데이로그 · 코멘트 · 미디어 | 기존 기록·코멘트·미디어 API에 `mood`, `location`, 최대 12개 첨부, 서명 URL 연결 |
+| 데이로그 · 코멘트 · 미디어 | 기존 기록·코멘트·미디어 API에 `location`, 최대 12개 첨부, 서명 URL 연결 (`title`/`mood` 미사용) |
 | 커플 아바타 코디 세트 | 사용자별 `CoupleOutfitSet` JSON 저장·조회 |
 | 충돌 · 재시도 | `도토리데이-api`의 멱등성 키 + 낙관적 버전 충돌(`version`) 처리 UI 연결 |
 
@@ -77,3 +77,4 @@
 | 날짜 | 규칙 ID | 변경 요약 |
 | --- | --- | --- |
 | `2026-12-11` | `DATA-01` ~ `DATA-04` | v5 스키마, 레거시 정규화, 낙관적 업데이트, 2단계 API 매핑 기준 초안 작성 |
+| `2026-12-12` | `DATA-01`, `DATA-02` | `DaylogEntry`에서 미사용 `title`·`mood` 제거 및 레거시 `title` → `note` 정규화 마이그레이션 추가 |

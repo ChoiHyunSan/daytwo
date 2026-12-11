@@ -4,7 +4,7 @@ import {
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import type { DaylogEntry, Mood } from '../../../shared/domain/model';
+import type { DaylogEntry } from '../../../shared/domain/model';
 import { PullToRefresh } from '../../../shared/ui/PullToRefresh';
 import { colors, fonts, touchTarget, ui } from '../../../shared/ui/ui';
 import {
@@ -192,8 +192,10 @@ export function HomeScreen({
   onSortFeed,
   onAddRecord,
   onOpenAuthor,
-  onViewRecord,
-  onChangeMood,
+  onEditRecord,
+  onEraseRecord,
+  onSaveComment,
+  onDeleteComment,
 }: {
   data: CoupleJournal;
   elapsed: number;
@@ -227,8 +229,10 @@ export function HomeScreen({
   onSortFeed: (shuffle: boolean) => void;
   onAddRecord: () => void;
   onOpenAuthor: (authorIndex: PersonIndex) => void;
-  onViewRecord: (id: string, reply?: boolean, index?: number) => void;
-  onChangeMood: (recordId: string, mood?: Mood) => void;
+  onEditRecord: (entry: DaylogEntry) => void;
+  onEraseRecord: (entry: DaylogEntry) => Promise<void>;
+  onSaveComment: (entryId: string, note: string, id?: string) => Promise<void>;
+  onDeleteComment: (entryId: string, id: string) => Promise<void>;
 }) {
   const scrollRef = useRef<ScrollView>(null);
   const lastDragEndRef = useRef(0);
@@ -411,8 +415,10 @@ export function HomeScreen({
             onSortFeed={onSortFeed}
             onAddRecord={onAddRecord}
             onOpenAuthor={onOpenAuthor}
-            onViewRecord={onViewRecord}
-            onChangeMood={onChangeMood}
+            onEditEntry={onEditRecord}
+            onEraseEntry={onEraseRecord}
+            onSaveComment={onSaveComment}
+            onDeleteComment={onDeleteComment}
           />
         )}
       </View>

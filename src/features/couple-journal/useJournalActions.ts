@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { removeAsset } from '../../services/media/media';
-import type { DaylogEntry, Mood } from '../../shared/domain/model';
+import type { DaylogEntry } from '../../shared/domain/model';
 import { moveMemoToTarget, widgetHeights, type CoupleJournal, type MemoNote, type WidgetSize } from './coupleJournal';
 
 export function useJournalActions({
@@ -14,15 +14,6 @@ export function useJournalActions({
   onError: (message: string) => void;
   onAfterErasePhoto: () => void;
 }) {
-  function changeMood(recordId: string, mood?: Mood) {
-    void update((old) => ({
-      ...old,
-      records: old.records.map((record) =>
-        record.id === recordId ? { ...record, mood, version: record.version + 1 } : record,
-      ),
-    })).catch(() => onError('기분을 저장할 수 없어요.'));
-  }
-
   function toggleMemoItem(memoId: string, itemId: string) {
     void update((old) => ({
       ...old,
@@ -170,7 +161,6 @@ export function useJournalActions({
   }
 
   return {
-    changeMood,
     toggleMemoItem,
     toggleMemoCollapse,
     setMemoSize,

@@ -1,15 +1,10 @@
-export const moods = ['happy', 'okay', 'disappointed'] as const;
-export type Mood = typeof moods[number];
-
 export type DaylogEntry = {
   id: string;
   version: number;
-  title: string;
   date: string;
   note: string;
   location: string;
   media: string[];
-  mood?: Mood;
 };
 
 export type AvatarKit = 'female' | 'male';
@@ -112,7 +107,7 @@ export function upcoming(start: string, today: string) {
 }
 
 export function makeDaylogDraft(today: string): Omit<DaylogEntry, 'id' | 'version'> {
-  return { title: '', date: today, note: '', location: '', media: [] };
+  return { date: today, note: '', location: '', media: [] };
 }
 
 export function calendarMonth(first: string) {

@@ -1,5 +1,5 @@
 import { VideoView, useVideoPlayer } from 'expo-video';
-import { Frown, ImagePlus, Meh, Smile, X } from 'lucide-react-native';
+import { ImagePlus, X } from 'lucide-react-native';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, Image, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions,
@@ -7,45 +7,8 @@ import {
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { isDemo } from '../../../config/appVariant';
 import { localSource, releaseSource } from '../../../services/media/media';
-import type { Mood } from '../../../shared/domain/model';
-import { colors, touchTarget, ui } from '../../../shared/ui/ui';
+import { colors, ui } from '../../../shared/ui/ui';
 import { coupleDemoMedia } from '../coupleDemoMedia';
-
-const moods = [
-  ['happy', '좋아요', Smile],
-  ['okay', '보통이에요', Meh],
-  ['disappointed', '아쉬워요', Frown],
-] as const;
-
-export function MoodChoices({
-  value,
-  onChange,
-  compact = false,
-}: {
-  value?: Mood;
-  onChange: (mood?: Mood) => void;
-  compact?: boolean;
-}) {
-  return (
-    <View style={[styles.centerActions, compact && styles.compactMoodRow]}>
-      {moods.map(([mood, label, Icon]) => (
-        <Pressable
-          key={mood}
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          aria-pressed={mood === value}
-          accessibilityState={{ selected: mood === value }}
-          onPress={() => onChange(mood === value ? undefined : mood)}
-          style={({ pressed }) => [styles.mood, compact && styles.compactMood, pressed && ui.pressed]}
-        >
-          <View style={[styles.moodFace, !compact && mood === value && styles.moodSelected]}>
-            <Icon size={compact ? 20 : 25} color={mood === value ? colors.completed : colors.muted} />
-          </View>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
 
 function Movie({ uri }: { uri: string }) {
   return <VideoView style={StyleSheet.absoluteFill} player={useVideoPlayer(uri)} nativeControls />;
@@ -333,10 +296,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  centerActions: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-  mood: { width: touchTarget, height: touchTarget, justifyContent: 'center', alignItems: 'center' },
-  compactMoodRow: { justifyContent: 'flex-start', gap: 0, flexWrap: 'wrap' },
-  compactMood: { width: 40, height: 40, alignItems: 'flex-start' },
-  moodFace: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
-  moodSelected: { backgroundColor: colors.header },
 });

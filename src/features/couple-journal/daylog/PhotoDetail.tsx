@@ -6,6 +6,201 @@ import { Button, colors, fonts, IconButton, Notice, Sheet, ui } from '../../../s
 import { symbolPalette, type PersonIndex, type PhotoComment, type SymbolColors } from '../coupleJournal';
 import { DaylogFeedCard } from './DaylogFeedCard';
 
+export function CommentsSheet({
+  entryId,
+  comments,
+  symbolColors,
+  names,
+  active,
+  autoFocus = false,
+  saveComment,
+  deleteComment,
+  close,
+}: {
+  entryId: string;
+  comments: PhotoComment[];
+  symbolColors: SymbolColors;
+  names: [string, string];
+  active: PersonIndex;
+  autoFocus?: boolean;
+  saveComment: (entryId: string, note: string, id?: string) => Promise<void>;
+  deleteComment: (entryId: string, id: string) => Promise<void>;
+  close: () => void;
+}) {
+  const [editingComment, setEditingComment] = useState<PhotoComment>();
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const commentInputRef = useRef<TextInput>(null);
+  const autoFocusRef = useRef(autoFocus);
+
+  useEffect(() => {
+    if (autoFocusRef.current || editingComment) {
+      autoFocusRef.current = false;
+      requestAnimationFrame(() => commentInputRef.current?.focus());
+    }
+  }, [editingComment]);
+
+  const myTone = symbolPalette[symbolColors[active]] ?? symbolPalette[0];
+  const myName = names[active] || (active === 0 ? '파트너' : '나');
+
+  async function sendComment() {
+    if (!note.trim() || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await saveComment(entryId, note.trim(), editingComment?.id);
+      setEditingComment(undefined);
+      setNote('');
+    } catch {
+      setError('댓글을 저장할 수 없어요.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeComment(commentId: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await deleteComment(entryId, commentId);
+      if (editingComment?.id === commentId) {
+        setEditingComment(undefined);
+        setNote('');
+      }
+    } catch {
+      setError('댓글을 삭제할 수 없어요.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet
+      title="댓글"
+      close={close}
+      locked={busy}
+      contentStyle={styles.commentListContent}
+      headerLeftIcon={X}
+      headerRight={
+        <IconButton
+          label={editingComment ? '댓글 수정 저장' : '댓글 남기기'}
+          icon={Check}
+          disabled={busy}
+          color={colors.subInk}
+          onPress={() => {
+            if (note.trim()) void sendComment();
+            else close();
+          }}
+        />
+      }
+      footer={
+        <View style={styles.commentFooter}>
+          {!!error && <Notice text={error} error />}
+          <View style={styles.composerRow}>
+            <View style={styles.composerMe}>
+              <View style={[styles.commentAvatar, { backgroundColor: myTone.fill, borderColor: myTone.ink }]} />
+              <Text numberOfLines={1} style={styles.composerName}>{myName}</Text>
+            </View>
+            <TextInput
+              ref={commentInputRef}
+              accessibilityLabel="코멘트"
+              placeholder="답글 남기기..."
+              placeholderTextColor={colors.muted}
+              value={note}
+              onChangeText={(value) => {
+                setNote(value);
+                setError('');
+              }}
+              onSubmitEditing={() => void sendComment()}
+              returnKeyType="send"
+              maxLength={400}
+              style={styles.composerInput}
+            />
+            {!!note.trim() && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={editingComment ? '코멘트 수정 저장' : '코멘트 남기기'}
+                disabled={busy}
+                onPress={() => void sendComment()}
+                style={({ pressed }) => [styles.sendPill, pressed && ui.primaryPressed]}
+              >
+                <Text style={styles.sendPillText}>{editingComment ? '수정' : '등록'}</Text>
+              </Pressable>
+            )}
+          </View>
+        </View>
+      }
+    >
+      {comments.length === 0 ? (
+        <Text style={[ui.muted, styles.emptyComments]}>아직 댓글이 없어요. 첫 답글을 남겨보세요.</Text>
+      ) : (
+        comments.map((item) => {
+          const cTone = symbolPalette[symbolColors[item.author]] ?? symbolPalette[0];
+          const cName = names[item.author] || (item.author === 0 ? '파트너' : '나');
+          return (
+            <View key={item.id} style={styles.sheetCommentRow}>
+              <View style={[styles.commentAvatar, { backgroundColor: cTone.fill, borderColor: cTone.ink }]} />
+              <View style={styles.sheetCommentBody}>
+                <Text style={styles.sheetCommentAuthor}>{cName}</Text>
+                <Text style={styles.sheetCommentNote}>{item.note}</Text>
+              </View>
+              {item.author === active && (
+                <View style={styles.commentTools}>
+                  <IconButton
+                    label={`${item.note} 코멘트 수정`}
+                    icon={Pencil}
+                    onPress={() => {
+                      setEditingComment(item);
+                      setNote(item.note);
+                    }}
+                  />
+                  <IconButton
+                    label={`${item.note} 코멘트 삭제`}
+                    icon={Trash2}
+                    onPress={() => void removeComment(item.id)}
+                  />
+                </View>
+              )}
+            </View>
+          );
+        })
+      )}
+    </Sheet>
+  );
+}
+
+export function DeleteEntryModal({
+  busy = false,
+  onConfirm,
+  onCancel,
+}: {
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Modal transparent animationType="fade" visible onRequestClose={onCancel}>
+      <View style={styles.deleteScrim} accessibilityViewIsModal>
+        <View style={styles.deleteDialog}>
+          <View style={styles.deleteIconCircle}>
+            <Trash2 size={26} color={colors.primary} strokeWidth={1.8} />
+          </View>
+          <Text style={styles.deletePrompt}>이 게시물을 삭제할까요?</Text>
+          <View style={styles.deleteBtnRow}>
+            <View style={ui.grow}>
+              <Button title="삭제" disabled={busy} onPress={onConfirm} />
+            </View>
+            <View style={ui.grow}>
+              <Button title="취소" variant="quiet" disabled={busy} onPress={onCancel} />
+            </View>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 export function PhotoDetail({
   entries,
   initialId,
@@ -48,70 +243,10 @@ export function PhotoDetail({
   const startIndex = Math.max(0, entries.findIndex((item) => item.id === initialId));
   const orderedFeed = entries.slice(startIndex);
   const [commentsEntryId, setCommentsEntryId] = useState<string | undefined>(startReply ? initialId : undefined);
-  const [editingComment, setEditingComment] = useState<PhotoComment>();
-  const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const [deletingEntry, setDeletingEntry] = useState<DaylogEntry>();
-  const commentInputRef = useRef<TextInput>(null);
-  const autoFocusCommentRef = useRef(Boolean(startReply));
-
-  useEffect(() => {
-    if (commentsEntryId && (autoFocusCommentRef.current || editingComment)) {
-      autoFocusCommentRef.current = false;
-      requestAnimationFrame(() => commentInputRef.current?.focus());
-    }
-  }, [commentsEntryId, editingComment]);
-
-  const activeComments = commentsEntryId ? commentsMap[commentsEntryId] ?? [] : [];
-  const myTone = symbolPalette[symbolColors[active]] ?? symbolPalette[0];
-  const myName = names[active] || (active === 0 ? '파트너' : '나');
-
-  function closeCommentsSheet() {
-    setCommentsEntryId(undefined);
-    setEditingComment(undefined);
-    setNote('');
-    setError('');
-  }
-
-  function openCommentsSheet(entryId: string) {
-    setCommentsEntryId(entryId);
-    setEditingComment(undefined);
-    setNote('');
-    setError('');
-  }
-
-  async function sendComment() {
-    if (!commentsEntryId || !note.trim() || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      await saveComment(commentsEntryId, note.trim(), editingComment?.id);
-      setEditingComment(undefined);
-      setNote('');
-    } catch {
-      setError('댓글을 저장할 수 없어요.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeComment(entryId: string, commentId: string) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await deleteComment(entryId, commentId);
-      if (editingComment?.id === commentId) {
-        setEditingComment(undefined);
-        setNote('');
-      }
-    } catch {
-      setError('댓글을 삭제할 수 없어요.');
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function confirmEraseEntry() {
     if (!deletingEntry || busy) return;
@@ -165,7 +300,7 @@ export function PhotoDetail({
               names={names}
               active={active}
               initialIndex={idx === 0 ? initialIndex : 0}
-              onOpenComments={openCommentsSheet}
+              onOpenComments={setCommentsEntryId}
               onEditEntry={(target, pos) => edit(target, pos)}
               onDeleteEntry={(target) => setDeletingEntry(target)}
               onOpenAuthor={openAuthor}
@@ -176,118 +311,25 @@ export function PhotoDetail({
       </Sheet>
 
       {!!commentsEntryId && (
-        <Sheet
-          title="댓글"
-          close={closeCommentsSheet}
-          locked={busy}
-          contentStyle={styles.commentListContent}
-          headerLeftIcon={X}
-          headerRight={
-            <IconButton
-              label={editingComment ? '댓글 수정 저장' : '댓글 남기기'}
-              icon={Check}
-              disabled={busy}
-              color={colors.subInk}
-              onPress={() => {
-                if (note.trim()) void sendComment();
-                else closeCommentsSheet();
-              }}
-            />
-          }
-          footer={
-            <View style={styles.commentFooter}>
-              {!!error && <Notice text={error} error />}
-              <View style={styles.composerRow}>
-                <View style={styles.composerMe}>
-                  <View style={[styles.commentAvatar, { backgroundColor: myTone.fill, borderColor: myTone.ink }]} />
-                  <Text numberOfLines={1} style={styles.composerName}>{myName}</Text>
-                </View>
-                <TextInput
-                  ref={commentInputRef}
-                  accessibilityLabel="코멘트"
-                  placeholder="답글 남기기..."
-                  placeholderTextColor={colors.muted}
-                  value={note}
-                  onChangeText={(value) => {
-                    setNote(value);
-                    setError('');
-                  }}
-                  onSubmitEditing={() => void sendComment()}
-                  returnKeyType="send"
-                  maxLength={400}
-                  style={styles.composerInput}
-                />
-                {!!note.trim() && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={editingComment ? '코멘트 수정 저장' : '코멘트 남기기'}
-                    disabled={busy}
-                    onPress={() => void sendComment()}
-                    style={({ pressed }) => [styles.sendPill, pressed && ui.primaryPressed]}
-                  >
-                    <Text style={styles.sendPillText}>{editingComment ? '수정' : '등록'}</Text>
-                  </Pressable>
-                )}
-              </View>
-            </View>
-          }
-        >
-          {activeComments.length === 0 ? (
-            <Text style={[ui.muted, styles.emptyComments]}>아직 댓글이 없어요. 첫 답글을 남겨보세요.</Text>
-          ) : (
-            activeComments.map((item) => {
-              const cTone = symbolPalette[symbolColors[item.author]] ?? symbolPalette[0];
-              const cName = names[item.author] || (item.author === 0 ? '파트너' : '나');
-              return (
-                <View key={item.id} style={styles.sheetCommentRow}>
-                  <View style={[styles.commentAvatar, { backgroundColor: cTone.fill, borderColor: cTone.ink }]} />
-                  <View style={styles.sheetCommentBody}>
-                    <Text style={styles.sheetCommentAuthor}>{cName}</Text>
-                    <Text style={styles.sheetCommentNote}>{item.note}</Text>
-                  </View>
-                  {item.author === active && (
-                    <View style={styles.commentTools}>
-                      <IconButton
-                        label={`${item.note} 코멘트 수정`}
-                        icon={Pencil}
-                        onPress={() => {
-                          setEditingComment(item);
-                          setNote(item.note);
-                        }}
-                      />
-                      <IconButton
-                        label={`${item.note} 코멘트 삭제`}
-                        icon={Trash2}
-                        onPress={() => void removeComment(commentsEntryId, item.id)}
-                      />
-                    </View>
-                  )}
-                </View>
-              );
-            })
-          )}
-        </Sheet>
+        <CommentsSheet
+          entryId={commentsEntryId}
+          comments={commentsMap[commentsEntryId] ?? []}
+          symbolColors={symbolColors}
+          names={names}
+          active={active}
+          autoFocus={Boolean(startReply)}
+          saveComment={saveComment}
+          deleteComment={deleteComment}
+          close={() => setCommentsEntryId(undefined)}
+        />
       )}
 
       {!!deletingEntry && (
-        <Modal transparent animationType="fade" visible onRequestClose={() => setDeletingEntry(undefined)}>
-          <View style={styles.deleteScrim} accessibilityViewIsModal>
-            <View style={styles.deleteDialog}>
-              <View style={styles.deleteIconCircle}>
-                <Trash2 size={26} color={colors.primary} strokeWidth={1.8} />
-              </View>
-              <Text style={styles.deletePrompt}>이 게시물을 삭제할까요?</Text>
-              <View style={styles.deleteBtnRow}>
-                <View style={ui.grow}>
-                  <Button title="삭제" disabled={busy} onPress={() => void confirmEraseEntry()} />
-                </View>
-                <View style={ui.grow}>
-                  <Button title="취소" variant="quiet" disabled={busy} onPress={() => setDeletingEntry(undefined)} />
-                </View>
-              </View>
-            </View>
-          </View>
-        </Modal>
+        <DeleteEntryModal
+          busy={busy}
+          onConfirm={() => void confirmEraseEntry()}
+          onCancel={() => setDeletingEntry(undefined)}
+        />
       )}
     </>
   );

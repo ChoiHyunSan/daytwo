@@ -6,9 +6,9 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { assetMime } from '../../../services/media/media-types';
 import { removeAsset, storeAsset } from '../../../services/media/media';
 import { weekdayOf } from '../../../shared/domain/holidays';
-import { dateLabel, makeDaylogDraft, type DaylogEntry, type Mood } from '../../../shared/domain/model';
-import { Button, colors, Field, fonts, IconButton, Notice, Sheet, touchTarget, ui } from '../../../shared/ui/ui';
-import { MoodChoices, PhotoMedia } from './PhotoMedia';
+import { dateLabel, makeDaylogDraft, type DaylogEntry } from '../../../shared/domain/model';
+import { Button, colors, fonts, IconButton, Notice, Sheet, touchTarget, ui } from '../../../shared/ui/ui';
+import { PhotoMedia } from './PhotoMedia';
 
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -27,10 +27,9 @@ export function PhotoComposer({
   erase: () => Promise<void>;
   close: () => void;
 }) {
-  const [note, setNote] = useState(entry?.note ?? '');
-  const [title, setTitle] = useState(entry?.title ?? '');
+  const initialNote = entry?.note ?? '';
+  const [note, setNote] = useState(initialNote);
   const [location, setLocation] = useState(entry?.location ?? '');
-  const [mood, setMood] = useState<Mood | undefined>(entry?.mood);
   const [ids, setIds] = useState(entry?.media ?? []);
   const [files, setFiles] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -38,10 +37,8 @@ export function PhotoComposer({
   const [error, setError] = useState('');
   const fieldDate = entry?.date ?? today;
   const dirty =
-    title !== (entry?.title ?? '') ||
-    note !== (entry?.note ?? '') ||
+    note !== initialNote ||
     location !== (entry?.location ?? '') ||
-    mood !== entry?.mood ||
     ids.join() !== (entry?.media ?? []).join();
   const writing = useRef(false);
 
@@ -88,7 +85,7 @@ export function PhotoComposer({
 
   async function submit(remove = false) {
     if (writing.current) return;
-    if (!remove && !title.trim() && !note.trim() && !ids.length) {
+    if (!remove && !note.trim() && !ids.length) {
       setError('내용을 쓰거나 사진을 추가해 주세요.');
       return;
     }
@@ -99,15 +96,14 @@ export function PhotoComposer({
         await erase();
         await discard();
       } else {
+        const cleanNote = note.trim();
         await save(
           {
             ...(entry ?? makeDaylogDraft(fieldDate)),
             id: entry?.id ?? randomUUID(),
             version: (entry?.version ?? 0) + 1,
-            title: title.trim() || note.trim().split('\n')[0].slice(0, 40) || '사진 기록',
-            note: note.trim(),
+            note: cleanNote,
             location: location.trim(),
-            mood,
             media: ids,
           },
           Object.fromEntries(Object.entries(files).filter(([id]) => ids.includes(id))),
@@ -137,7 +133,6 @@ export function PhotoComposer({
       footer={
         <View style={styles.composerFooter}>
           {!!error && <Notice text={error} error />}
-          <MoodChoices value={mood} onChange={setMood} />
           <View style={styles.centerActions}>
             <View style={styles.upload}>
               <Button title={entry ? '저장' : '업로드'} disabled={busy} onPress={() => void submit()} />
@@ -200,7 +195,6 @@ export function PhotoComposer({
           style={styles.locationInput}
         />
       </View>
-      {!!entry && <Field label="기록 제목" value={title} onChangeText={setTitle} maxLength={80} />}
       <TextInput
         accessibilityLabel="기록 내용"
         placeholder="오늘 하루를 기록해보세요."
@@ -209,7 +203,7 @@ export function PhotoComposer({
         onChangeText={setNote}
         multiline
         maxLength={1000}
-        style={[styles.editor, !entry && styles.newEntryText]}
+        style={[styles.editor, styles.newEntryText]}
       />
       {!!entry && (
         confirm ? (

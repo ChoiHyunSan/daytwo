@@ -134,12 +134,20 @@ async function verify(browser, viewport, capture) {
     await page.getByTestId('edit-mode-confirm').waitFor();
     await page.getByTestId('edit-mode-confirm').click();
 
-    // Feed sort popover (Figma 홈 3) & multi-photo swipe on Home feed
-    const nextPhotoBtn = button('즐거웠던 롯데월드 데이트! 💏 🎠 다음 사진');
+    // Feed sort popover (Figma 홈 3) & unified DaylogFeedCard parity on Home feed (no moods, no '코멘트 남기기', no PhotoDetail nav)
+    assert.equal(await page.getByRole('button', { name: '좋아요', exact: true }).count(), 0);
+    assert.equal(await page.getByText('코멘트 남기기', { exact: false }).count(), 0);
+    const nextPhotoBtn = button('다음 사진').first();
     await nextPhotoBtn.scrollIntoViewIfNeeded();
     await nextPhotoBtn.click();
-    await button('즐거웠던 롯데월드 데이트! 💏 🎠 이전 사진').waitFor();
-    await button('즐거웠던 롯데월드 데이트! 💏 🎠 이전 사진').click();
+    await button('이전 사진').first().waitFor();
+    await button('이전 사진').first().click();
+    // Home -더보기 opens Comments sheet directly without navigating to PhotoDetail('기록')
+    await button('댓글 3개 전체 보기').first().click();
+    const homeCommentDialog = page.getByRole('dialog').last();
+    await homeCommentDialog.getByRole('heading', { name: '댓글', exact: true }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: '기록', exact: true }).count(), 0);
+    await homeCommentDialog.getByRole('button', { name: '닫기', exact: true }).click();
     await button('데이로그 정렬').click();
     await text('추억이 무작위로 섞여요').waitFor();
     await shot('03-home-sort');
@@ -340,7 +348,11 @@ async function verify(browser, viewport, capture) {
     await page.getByRole('heading', { name: '나', exact: true }).waitFor();
     await button('즐거웠던 롯데월드 데이트! 💏 🎠').waitFor();
     await shot('10-daylog-gallery');
-    // Horizontal swipe switches between 내 데이로그(👤) and 함께 데이로그(👥)
+    // Horizontal swipe switches between 내 데이로그(👤) and 함께 데이로그(👥) with sliding indicator
+    const indicator = page.getByTestId('gallery-tab-indicator');
+    await indicator.waitFor();
+    const indStart = await indicator.boundingBox();
+    assert.ok(indStart && indStart.x < viewport.width / 4, `expected indicator on left, got x=${indStart?.x}`);
     const swipeY = Math.round(viewport.height * 0.62);
     const swipeRightX = Math.round(viewport.width * 0.78);
     const swipeLeftX = Math.round(viewport.width * 0.22);
@@ -349,11 +361,17 @@ async function verify(browser, viewport, capture) {
     await page.mouse.move(swipeLeftX, swipeY, { steps: 10 });
     await page.mouse.up();
     await page.getByRole('heading', { name: '함께', exact: true }).waitFor();
+    await page.waitForTimeout(320);
+    const indRight = await indicator.boundingBox();
+    assert.ok(indRight && indRight.x >= viewport.width * 0.45, `expected indicator on right, got x=${indRight?.x}`);
     await page.mouse.move(swipeLeftX, swipeY);
     await page.mouse.down();
     await page.mouse.move(swipeRightX, swipeY, { steps: 10 });
     await page.mouse.up();
     await page.getByRole('heading', { name: '나', exact: true }).waitFor();
+    await page.waitForTimeout(320);
+    const indLeftAgain = await indicator.boundingBox();
+    assert.ok(indLeftAgain && indLeftAgain.x < viewport.width / 4, `expected indicator back on left, got x=${indLeftAgain?.x}`);
     await button('즐거웠던 롯데월드 데이트! 💏 🎠').click();
     await dialog.getByRole('heading', { name: '기록', exact: true }).waitFor();
     await shot('11-daylog-detail');
@@ -369,11 +387,20 @@ async function verify(browser, viewport, capture) {
     await commentDialog.getByRole('button', { name: '로컬 테스트 코멘트 코멘트 삭제', exact: true }).click();
     assert.equal(await commentDialog.getByText(/로컬 테스트 코멘트/).count(), 0);
     await commentDialog.getByRole('button', { name: '닫기', exact: true }).click();
-    // 3-dot menu on own post -> 게시물 삭제 / 게시물 편집 (데이로그 6)
+    // 3-dot menu on own post -> 게시물 삭제 / 게시물 편집 (unified edit layout without separate '기록 제목')
     await dialog.getByRole('button', { name: '기연 게시물 메뉴', exact: true }).first().click();
     await dialog.getByRole('button', { name: '게시물 편집', exact: true }).waitFor();
     await dialog.getByRole('button', { name: '게시물 삭제', exact: true }).waitFor();
-    await dialog.getByRole('button', { name: '기연 게시물 메뉴', exact: true }).first().click();
+    await dialog.getByRole('button', { name: '게시물 편집', exact: true }).click();
+    const editDialog = page.getByRole('dialog').last();
+    await editDialog.getByRole('heading', { name: '기록 편집', exact: true }).waitFor();
+    assert.equal(await editDialog.getByRole('textbox', { name: '기록 제목', exact: true }).count(), 0);
+    assert.equal(await editDialog.getByRole('button', { name: '좋아요', exact: true }).count(), 0);
+    assert.equal(await editDialog.getByRole('button', { name: '보통이에요', exact: true }).count(), 0);
+    assert.equal(await editDialog.getByRole('button', { name: '아쉬워요', exact: true }).count(), 0);
+    await editDialog.getByRole('textbox', { name: '기록 내용', exact: true }).waitFor();
+    await shot('11c-daylog-edit');
+    await editDialog.getByRole('button', { name: '닫기', exact: true }).click();
     await close();
 
     // Switch to 함께 tab & navigate to 파트너 Daylog via detail profile click
@@ -386,6 +413,8 @@ async function verify(browser, viewport, capture) {
     await page.getByRole('heading', { name: '파트너', exact: true }).waitFor();
     await button('깨굴 클라이밍 ㅎㅎ').waitFor();
     assert.equal(await button('기록 추가').count(), 0);
+    const indPartner = await indicator.boundingBox();
+    assert.ok(indPartner && indPartner.x < viewport.width / 4, `expected partner indicator on left, got x=${indPartner?.x}`);
     await shot('10b-daylog-partner');
 
     // Avatar Dressing from Home (11 categories, non-destructive cap & outfit, 4 illustrated backgrounds)

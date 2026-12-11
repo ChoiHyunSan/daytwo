@@ -223,7 +223,10 @@ export function JournalModalHost({
               : records.map((entry) => {
                   const author = data.authors[entry.id] ?? 0;
                   return {
-                    ...entry,
+                    id: entry.id,
+                    date: entry.date,
+                    note: entry.note,
+                    location: entry.location,
                     category: relativeOwner(author),
                     color: symbolColors[author],
                     open: () => {
