@@ -9,6 +9,7 @@
 | Expo 작업 시작 | `expo-overview` |
 | 화면과 공통 스타일 | `expo-native-ui`, `expo-design-system` |
 | 앱 화면과 웹 캔버스 점검 | `daytwo-ui-review` |
+| 기능별 스펙 작성 · 갱신 | `daytwo-spec-authoring` |
 | 아바타 PNG와 코디 파츠 | `daytwo-avatar-assets` |
 | 추후 API 호출·동기화 | `expo-data-fetching` |
 | 네이티브 실행과 개발 빌드 | `expo-dev-client` |

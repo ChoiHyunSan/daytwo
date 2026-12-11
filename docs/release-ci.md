@@ -8,7 +8,7 @@ DayTwo는 GitHub Actions와 `release-please`를 사용해 버전을 관리하고
 | --- | --- | --- |
 | CI | [.github/workflows/ci.yml](../.github/workflows/ci.yml) | `main` 푸시와 PR마다 타입 검사, 테스트·커버리지, 아바타 자산 무결성 검증 실행 |
 | Release Please | [.github/workflows/release-please.yml](../.github/workflows/release-please.yml) | Conventional Commits 기반으로 릴리즈 PR 생성·갱신, PR 머지 시 태그·GitHub Release 생성 후 APK 빌드 워크플로 호출 |
-| Build Android APK | [.github/workflows/build-android-apk.yml](../.github/workflows/build-android-apk.yml) | `production`(`app.daytwo.mobile`)과 `demo`(`app.daytwo.mobile.demo`) APK를 병렬 빌드해 아티팩트 및 GitHub Release에 첨부 |
+| Build Android APK | [.github/workflows/build-android-apk.yml](../.github/workflows/build-android-apk.yml) | `main` 코드 푸시·수동 실행 시 `production`/`demo` APK를 병렬 빌드해 GitHub Releases의 **`latest`**(사전 릴리즈)에 `daytwo-latest.apk`·`daytwo-demo-latest.apk`로 바로 게시하고, 정식 릴리즈 호출 시 `vX.Y.Z` 릴리즈에 첨부 |
 
 ## 버전 관리 흐름 (`release-please`)
 

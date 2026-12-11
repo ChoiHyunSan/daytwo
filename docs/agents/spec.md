@@ -7,7 +7,7 @@
 | 앱 | Expo, React Native, TypeScript. SDK 버전은 [package.json](../../package.json)의 `expo` 의존성을 따른다. |
 | 플랫폼 | Android와 iOS를 검증한다. 웹에서는 데모와 스모크 테스트를 실행한다. |
 | 기기 | [app.json](../../app.json)의 iPad 지원 설정과 구현 스펙의 좁은 화면·넓은 화면 동작을 따른다. |
-| 디자인과 기능 | [구현 스펙](../implementation-spec.md)의 사용자 도안, 화면 캔버스와 기능 규칙을 따른다. |
+| 디자인과 기능 | [기능별 상세 스펙](../specs/README.md)과 [구현 스펙 요약](../implementation-spec.md)의 규칙을 따른다. |
 | 데이터 | 개인 기록은 기기에 저장한다. 공유 기능의 계약과 책임은 [모바일과 API 구조](../architecture.md)를 따른다. |
 | 개발 환경 | Node.js와 npm, Expo Go 또는 개발 빌드를 사용한다. 준비는 [개발 및 기여 안내](../../CONTRIBUTING.md)를 따른다. |
 

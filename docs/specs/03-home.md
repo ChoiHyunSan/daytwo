@@ -1,0 +1,68 @@
+# 03. 홈 화면 스펙
+
+| 항목 | 내용 |
+| --- | --- |
+| **문서 ID** | `HOME` |
+| **관련 코드** | `src/features/couple-journal/HomeScreen.tsx`, `src/features/couple-journal/HomeFeed.tsx`, `src/features/couple-journal/CouplePair.tsx`, `src/features/couple-journal/JournalSheets.tsx` |
+| **디자인 기준** | Figma v5 `홈 1` ~ `홈 6` / [01-design-system.md](01-design-system.md) |
+| **최종 갱신** | `2026-12-11` |
+
+---
+
+## 1. 목적 및 진입 경로
+
+- **목적**: 커플의 디데이, 캐릭터·말풍선, 즐겨찾기 메모 위젯, 최신/랜덤 데이로그 피드를 한눈에 확인하고 빠르게 조작하는 메인 허브.
+- **진입 경로**: 앱 실행 시 기본 탭, 하단 `홈` 탭, 타 탭 좌상단 `←` 버튼, Android 뒤로가기([02-navigation-and-ux.md](02-navigation-and-ux.md#ux-05-android-하드웨어-뒤로가기-backhandler-우선순위)).
+
+---
+
+## 2. 기능 규칙 (`HOME-01` ~ `HOME-08`)
+
+| ID | 영역 | 규칙 | 비고 / 제약 |
+| --- | --- | --- | --- |
+| `HOME-01` | 디데이 헤더 | 커플 이름(미설정 시 `우리의 디데이`), 경과 일수(`N일째` 또는 미래일 시 `D−N`), 처음 만난 날(`YYYY.MM.DD`) 표시. 탭 시 `RelationshipEditor` 열기. | `includeFirstDay` 반영 (`elapsed + Number(includeFirstDay)`). 낮은 가로 화면(`height < 500`)에서는 한 줄 가로 배치. |
+| `HOME-02` | 디데이 설정 시트 | 우리 이름(최대 40자), 처음 만난 날(`YYYY-MM-DD`, 숫자 자동 하이픈 포맷), `사귄 당일을 1일로 계산하기` 스위치, `기념일 알림 받기` 스위치(네이티브 지원 시). | `X`/`Check` 헤더 + 하단 `저장`. 미저장 시 닫기 확인. |
+| `HOME-03` | 상단 `내 프로필` 팝오버 | 항목: `이름 변경` → `파트너 데이로그` → `상징 색상 변경` → 구분선 → `문의하기` → `파트너/내 프로필로 전환`. | 공통 흰 배경 팝오버([01-design-system.md](01-design-system.md#ds-10)). |
+| `HOME-04` | 상단 `설정` 팝오버 | 항목: `순서 변경` → `위젯 삭제` → `크기 변경` → `데이로그 숨기기/표시하기` → 구분선 → `메모 전체 보기` → `디데이 설정`. | 헤더 라벨 `설정`, 활성 모드 연분홍 강조. |
+| `HOME-05` | 말풍선 한마디 | 활성 화자(`active`)의 한마디를 글자 수에 맞춰 동적 너비(`minWidth: 72`, `maxWidth: 88%`)로 표시. 꼬리는 `active === 0` 좌측(`26%`), `active === 1` 우측(`26%`). | 최대 20자(`bubbleMaxLength`). 비어 있으면 기본 안내 문구 표시. 탭 시 `BubbleEditor` 열기. |
+| `HOME-06` | 커플 캐릭터 스테이지 | `CouplePair` 1024:535 비율 스테이지. 현재 `active` 사용자의 커플 코디 세트(`outfitSets[active]`)와 배경 표시. 탭 시 `AvatarDressing` 열기. | 상세 합성 규칙은 [07-avatar-studio.md](07-avatar-studio.md) 참조. |
+| `HOME-07` | 즐겨찾기 메모 위젯 | `pinned === true`인 메모만 `homeOrder` 오름차순으로 표시. 2열(`width >= 330`) 기준 좌상단 첫 슬롯(`topLeftSlot`)은 높이 `46px`의 `빠른 메모` 버튼 고정. 즐겨찾기 위젯이 0개이면 하단에 `메모 · 체크리스트 전체 보기` 링크 표시. | 위젯 크기 비율 `46:100:154`(간격 `8px`). 홈에서 `위젯 삭제`는 영구 삭제가 아니라 `pinned: false`(홈 숨김) 처리. |
+| `HOME-08` | 홈 데이로그 피드 | `homeLayout.showFeed === true`일 때 노출. 상단에 `최신순`/`랜덤순` 정렬 팝오버와 `+` 기록 추가 버튼 배치. 카드마다 작성자(상징색 점+이름+날짜), 멀티 사진 캐러셀, 기분 3종 즉시 토글, 제목+본문 2줄(선두 중복 제목 자동 제거), `ㄴ 코멘트 남기기` 제공. | 넓은 화면(`columns`)에서는 좌측 위젯 / 우측 피드 2열 분할. 홈 피드 카드에는 `•••` 메뉴 미표시(상세 화면에서 제공). |
+
+---
+
+## 3. 인터랙션 · 제스처 · 햅틱
+
+| 동작 | 대상 | 결과 | 햅틱 |
+| --- | --- | --- | --- |
+| 탭 | `빠른 메모` 버튼 | 새 메모 작성(`QuickMemoEditor`) 열기 | 없음 |
+| 롱프레스 (450ms) | 홈 메모 위젯 (일반 모드) | `reorder`(위치 편집) 모드 자동 진입 | Medium |
+| 드래그 앤 드롭 | 홈 메모 위젯 (`reorder` 모드) | 2열 구조 유지한 채 `homeOrder` 독립 재정렬 | 없음 |
+| 하단 테두리 드래그 / 탭 | 홈 메모 위젯 (`resize` 모드) | `sm(46) / md(100) / lg(154)` 실시간 미리보기 및 스냅 | Selection |
+| 빈 공간 탭 | 편집 모드 중 배경·디데이·말풍선·아바타 | 위젯 편집 모드 종료 (드래그 종료 후 220ms 쿨다운) | 없음 |
+| 좌우 스와이프 / 화살표 탭 | 홈 데이로그 멀티 사진 (`HomePhotoCarousel`) | 이전/다음 사진 전환 (네이티브 페이징 `ScrollView` / 웹 `PanResponder`, 화살표 배경 투명도 `0.34`) | 없음 |
+| 사진 탭 | 홈 데이로그 사진 | 현재 보고 있는 사진 인덱스(`index`)로 `PhotoDetail` 열기 | 없음 |
+| 작성자 영역 탭 | 홈 데이로그 작성자 | 해당 작성자 데이로그 갤러리로 이동 | 없음 |
+| `ㄴ 코멘트 남기기` 탭 | 홈 데이로그 하단 | `PhotoDetail` 댓글 시트 즉시 열기 + 입력창 자동 포커스 | 없음 |
+
+---
+
+## 4. 상태 · 예외 · 미저장 처리
+
+- **초기 로드 / 실패**: 로딩 중 스피너 표시, 저장소 로드 실패 시 오류 배너 + `다시 불러오기` 버튼 제공.
+- **오류 배너**: 상단 `Notice(error)` 노출, 탭 시 닫기.
+- **미저장 확인**: `RelationshipEditor`, `BubbleEditor` 변경 후 닫기 시 미저장 확인 모달 표시.
+
+---
+
+## 5. 연관 데이터
+
+- [09-data-and-storage.md](09-data-and-storage.md): `name`, `firstDay`, `includeFirstDay`, `anniversaryReminder`, `bubbles`, `homeLayout`, `memos`(필터 `pinned`, 정렬 `homeOrder`), `records`, `authors`, `symbolColors`
+
+---
+
+## 6. 변경 이력
+
+| 날짜 | 규칙 ID | 변경 요약 |
+| --- | --- | --- |
+| `2026-12-11` | `HOME-01` ~ `HOME-08` | v5 내 프로필 팝오버, 롱프레스 위치 편집, 멀티 사진 스와이프, 빈 공간 탭 종료 포함 초안 작성 |
