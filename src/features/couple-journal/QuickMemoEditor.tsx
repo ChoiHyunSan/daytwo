@@ -53,6 +53,7 @@ export function QuickMemoEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   const writing = useRef(false);
+  const bodyInputRef = useRef<TextInput>(null);
   const itemRefs = useRef<Record<string, TextInput | null>>({});
 
   const dirty =
@@ -201,6 +202,13 @@ export function QuickMemoEditor({
         </View>
       }
     >
+      {openMenu !== null && (
+        <Pressable
+          accessible={false}
+          onPress={() => setOpenMenu(null)}
+          style={styles.menuDismissBackdrop}
+        />
+      )}
       <View style={styles.toolbarWrap}>
         <View style={styles.toolbar}>
           <Pressable
@@ -348,6 +356,13 @@ export function QuickMemoEditor({
           placeholderTextColor={colors.muted}
           value={title}
           maxLength={80}
+          returnKeyType="next"
+          blurOnSubmit={false}
+          onFocus={() => setOpenMenu(null)}
+          onSubmitEditing={() => {
+            if (checklist && items.length > 0) focusItem(items[0].id);
+            else bodyInputRef.current?.focus();
+          }}
           onChangeText={(val) => { setTitle(val); setError(''); }}
           style={[styles.titleInput, { color: textColor }]}
         />
@@ -389,6 +404,7 @@ export function QuickMemoEditor({
                 maxLength={80}
                 blurOnSubmit={false}
                 returnKeyType="next"
+                onFocus={() => setOpenMenu(null)}
                 onChangeText={(text) => setItems((prev) => prev.map((it) => it.id === item.id ? { ...it, text } : it))}
                 onSubmitEditing={() => insertItemAfter(index)}
                 onKeyPress={({ nativeEvent }) => handleItemKeyPress(index, item, nativeEvent.key)}
@@ -427,9 +443,11 @@ export function QuickMemoEditor({
       )}
 
       <TextInput
+        ref={bodyInputRef}
         accessibilityLabel="내용"
         multiline
         value={body}
+        onFocus={() => setOpenMenu(null)}
         onChangeText={(val) => { setBody(val); setError(''); }}
         placeholder="메모 내용을 입력하세요."
         placeholderTextColor={colors.muted}
@@ -543,10 +561,20 @@ const styles = StyleSheet.create({
   canvas: {
     flexGrow: 1,
     gap: 12,
+    position: 'relative',
+  },
+  menuDismissBackdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 10,
   },
   toolbarWrap: {
     alignItems: 'center',
     zIndex: 20,
+    elevation: 10,
   },
   toolbar: {
     flexDirection: 'row',

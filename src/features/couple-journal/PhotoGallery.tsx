@@ -1,5 +1,5 @@
 import { Copy, Plus, UserRound, UsersRound } from 'lucide-react-native';
-import type { ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DaylogEntry } from '../../shared/domain/model';
 import { colors, touchTarget, ui, useLayout } from '../../shared/ui/ui';
@@ -15,6 +15,7 @@ export function PhotoGallery({
   dress,
   open,
   add,
+  scrollTopTick = 0,
 }: {
   records: DaylogEntry[];
   media: Record<string, string>;
@@ -25,7 +26,12 @@ export function PhotoGallery({
   tab: 'single' | 'together';
   setTab: (tab: 'single' | 'together') => void;
   dress?: () => void;
+  scrollTopTick?: number;
 }) {
+  const listRef = useRef<FlatList<DaylogEntry | null>>(null);
+  useEffect(() => {
+    if (scrollTopTick > 0) listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [scrollTopTick]);
   const { width } = useLayout();
   const columns = width >= 620 ? 4 : 3;
   const tileWidth = (width - 2 * (columns - 1)) / columns;
@@ -38,6 +44,7 @@ export function PhotoGallery({
 
   return (
     <FlatList
+      ref={listRef}
       key={`${columns}-${owner}-${tab}`}
       data={gridData}
       keyExtractor={(item) => item?.id ?? 'add'}

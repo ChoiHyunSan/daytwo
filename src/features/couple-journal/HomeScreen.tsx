@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight, Calendar, ChevronRight, Crop, EyeOff, Heart, HelpCircle, LayoutGrid, List, PenTool, SquarePen, Trash2, User,
 } from 'lucide-react-native';
+import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { DaylogEntry, Mood } from '../../shared/domain/model';
 import { colors, fonts, touchTarget, ui } from '../../shared/ui/ui';
@@ -159,6 +160,7 @@ export function HomeScreen({
   homeDragging,
   randomOrder,
   sortMenu,
+  scrollTopTick = 0,
   onSetHomeEditMode,
   onSetHomeDragging,
   onOpenRelationship,
@@ -191,6 +193,7 @@ export function HomeScreen({
   homeDragging: boolean;
   randomOrder?: string[];
   sortMenu: boolean;
+  scrollTopTick?: number;
   onSetHomeEditMode: (mode: WidgetEditMode) => void;
   onSetHomeDragging: (dragging: boolean) => void;
   onOpenRelationship: () => void;
@@ -209,6 +212,24 @@ export function HomeScreen({
   onViewRecord: (id: string, reply?: boolean, index?: number) => void;
   onChangeMood: (recordId: string, mood?: Mood) => void;
 }) {
+  const scrollRef = useRef<ScrollView>(null);
+  const lastDragEndRef = useRef(0);
+
+  useEffect(() => {
+    if (scrollTopTick > 0) scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [scrollTopTick]);
+
+  function handleDragState(active: boolean) {
+    if (!active) lastDragEndRef.current = Date.now();
+    onSetHomeDragging(active);
+  }
+
+  function handleBackgroundDismiss() {
+    if (homeEditMode && !homeDragging && Date.now() - lastDragEndRef.current > 220) {
+      onSetHomeEditMode(null);
+    }
+  }
+
   const twoWidgetCols = pinnedMemos.length > 0 && width >= 330;
   const leftWidgets = twoWidgetCols ? pinnedMemos.filter((_, idx) => idx % 2 === 1) : [];
   const rightWidgets = twoWidgetCols ? pinnedMemos.filter((_, idx) => idx % 2 === 0) : pinnedMemos;
@@ -223,7 +244,7 @@ export function HomeScreen({
       onOpenBoard={onOpenMemoBoard}
       onToggleItem={(itemId) => onToggleMemoItem(memo.id, itemId)}
       onResize={(nextSize) => onSetMemoSize(memo.id, nextSize)}
-      onResizeStateChange={onSetHomeDragging}
+      onResizeStateChange={handleDragState}
       onDelete={() => onToggleMemoPin(memo.id)}
       onLongPress={() => onSetHomeEditMode('reorder')}
     />
@@ -243,11 +264,18 @@ export function HomeScreen({
   );
 
   return (
-    <ScrollView scrollEnabled={!homeDragging} contentContainerStyle={styles.home}>
+    <ScrollView ref={scrollRef} scrollEnabled={!homeDragging} contentContainerStyle={styles.home}>
+      {!!homeEditMode && (
+        <Pressable
+          accessible={false}
+          onPress={handleBackgroundDismiss}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="함께한 날 편집"
-        onPress={onOpenRelationship}
+        onPress={homeEditMode ? handleBackgroundDismiss : onOpenRelationship}
         style={({ pressed }) => [styles.dday, lowLandscape && styles.ddayLandscape, pressed && ui.pressed]}
       >
         <Text numberOfLines={1} ellipsizeMode="tail" style={styles.coupleName}>
@@ -274,7 +302,7 @@ export function HomeScreen({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="말풍선 한마디 편집"
-            onPress={onOpenBubble}
+            onPress={homeEditMode ? handleBackgroundDismiss : onOpenBubble}
             style={({ pressed }) => [styles.homeQuote, pressed && ui.pressed]}
           >
             <Text numberOfLines={1} ellipsizeMode="tail" style={styles.quoteText}>
@@ -289,7 +317,7 @@ export function HomeScreen({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="아바타 꾸미기"
-            onPress={onOpenWardrobe}
+            onPress={homeEditMode ? handleBackgroundDismiss : onOpenWardrobe}
             style={({ pressed }) => pressed && ui.dim}
           >
             <CouplePair data={data} owner={data.active} />
@@ -322,7 +350,7 @@ export function HomeScreen({
                 topLeftSlot={quickMemoButton}
                 renderCard={(memo) => renderHomeWidget(memo)}
                 onDrop={onDropReorderMemo}
-                onDragStateChange={onSetHomeDragging}
+                onDragStateChange={handleDragState}
               />
             </View>
           ) : twoWidgetCols ? (
@@ -374,7 +402,7 @@ export function HomeScreen({
 }
 
 const styles = StyleSheet.create({
-  home: { flexGrow: 1, paddingBottom: 24 },
+  home: { flexGrow: 1, paddingBottom: 24, position: 'relative' },
   page: { paddingHorizontal: 20, paddingBottom: 20 },
   dday: { paddingHorizontal: 28, paddingTop: 4, paddingBottom: 20, gap: 2 },
   ddayLandscape: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: 8 },

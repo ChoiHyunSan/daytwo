@@ -1,9 +1,10 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { defaultSymbolColors, symbolPalette, type Schedule, type SymbolColors } from './coupleJournal';
 import { koreanHolidays, weekdayOf } from '../../shared/domain/holidays';
 import { calendarMonth, shiftMonth, timeLabel } from '../../shared/domain/model';
+import { hapticLight, hapticMedium } from '../../shared/ui/haptics';
 import { colors, fonts, IconButton, touchTarget, ui, useLayout } from '../../shared/ui/ui';
 import { CoupleDatePicker, firstCalendarDate as firstDate, lastCalendarDate as lastDate } from './CoupleDatePicker';
 
@@ -77,8 +78,29 @@ export function CoupleCalendar({
     }
   }
 
+  const monthNav = useRef({ previous, next, showMonth });
+  monthNav.current = { previous, next, showMonth };
+
+  const monthSwipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, { dx, dy, numberActiveTouches }) =>
+          numberActiveTouches === 1 && Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.4,
+        onPanResponderRelease: (_, { dx, dy }) => {
+          if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            const target = dx < 0 ? monthNav.current.next : monthNav.current.previous;
+            if (target >= firstDate && target <= lastDate) {
+              hapticLight();
+              monthNav.current.showMonth(target);
+            }
+          }
+        },
+      }),
+    [],
+  );
+
   const grid = (
-    <View style={columns && ui.grow}>
+    <View style={columns && ui.grow} {...monthSwipe.panHandlers}>
       <Text style={styles.year}>{year}년</Text>
       <View style={[styles.monthLine, styles.monthHeader, { paddingTop: titleInset }]} testID="calendar-month-header">
         <IconButton icon={ChevronLeft} label="이전 달" disabled={previous < firstDate} onPress={() => showMonth(previous)} />
@@ -129,9 +151,20 @@ export function CoupleCalendar({
                   accessibilityState={{ selected: active, disabled }}
                   disabled={disabled}
                   onPress={() => {
-                    setSelected(date);
-                    setShowAgenda(true);
+                    if (active) {
+                      hapticLight();
+                      add(date);
+                    } else {
+                      setSelected(date);
+                      setShowAgenda(true);
+                    }
                   }}
+                  onLongPress={() => {
+                    hapticMedium();
+                    setSelected(date);
+                    add(date);
+                  }}
+                  delayLongPress={450}
                   style={({ pressed }) => [styles.day, { minHeight: dayHeight }, pressed && ui.pressed]}
                 >
                   <View style={[styles.dayNumber, isToday && !active && styles.dayToday, active && styles.daySelected]}>

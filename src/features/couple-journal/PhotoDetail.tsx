@@ -1,5 +1,5 @@
 import { Check, Pencil, Trash2, X } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { DaylogEntry } from '../../shared/domain/model';
 import { Button, colors, fonts, IconButton, Notice, Sheet, ui } from '../../shared/ui/ui';
@@ -50,6 +50,15 @@ export function PhotoDetail({
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const [deletingEntry, setDeletingEntry] = useState<DaylogEntry>();
+  const commentInputRef = useRef<TextInput>(null);
+  const autoFocusCommentRef = useRef(Boolean(startReply));
+
+  useEffect(() => {
+    if (commentsEntryId && (autoFocusCommentRef.current || editingComment)) {
+      autoFocusCommentRef.current = false;
+      requestAnimationFrame(() => commentInputRef.current?.focus());
+    }
+  }, [commentsEntryId, editingComment]);
 
   const activeComments = commentsEntryId ? commentsMap[commentsEntryId] ?? [] : [];
   const myTone = symbolPalette[symbolColors[active]] ?? symbolPalette[0];
@@ -188,6 +197,7 @@ export function PhotoDetail({
                   <Text numberOfLines={1} style={styles.composerName}>{myName}</Text>
                 </View>
                 <TextInput
+                  ref={commentInputRef}
                   accessibilityLabel="코멘트"
                   placeholder="답글 남기기..."
                   placeholderTextColor={colors.muted}

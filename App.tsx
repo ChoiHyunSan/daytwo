@@ -1,7 +1,7 @@
 import { useFonts } from 'expo-font';
 import { ArrowLeft, Calendar, CircleUserRound, Home, Image as ImageIcon, List, Search, Settings } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { CoupleCalendar } from './src/features/couple-journal/CoupleCalendar';
@@ -18,6 +18,7 @@ import { useCoupleJournal } from './src/features/couple-journal/useCoupleJournal
 import { useJournalActions } from './src/features/couple-journal/useJournalActions';
 import { scheduleReminders } from './src/services/reminders/reminders';
 import { daysBetween, localDate, upcoming, type DaylogEntry } from './src/shared/domain/model';
+import { hapticLight } from './src/shared/ui/haptics';
 import { Button, colors, IconButton, Notice, touchTarget, ui, useLayout } from './src/shared/ui/ui';
 
 const tabs = [
@@ -46,6 +47,8 @@ function AppContent() {
   const [profileMenu, setProfileMenu] = useState(false);
   const [memoMenu, setMemoMenu] = useState(false);
   const [homeEditMode, setHomeEditMode] = useState<WidgetEditMode>(null);
+  const [memoEditMode, setMemoEditMode] = useState<WidgetEditMode>(null);
+  const [scrollTopTick, setScrollTopTick] = useState(0);
   const [homeDragging, setHomeDragging] = useState(false);
   const [randomOrder, setRandomOrder] = useState<string[]>();
   const [searchScope, setSearchScope] = useState<SearchScope>();
@@ -84,6 +87,39 @@ function AppContent() {
       .map((item) => ({ id: item.id, title: item.title, date: item.date, time: item.allDay ? '09:00' : item.start }));
     void scheduleReminders({ events, plans, dailyDiary: false }).catch(() => setProblem('알림을 설정할 수 없어요.'));
   }, [data.schedules, data.firstDay, data.anniversaryReminder, today, loading, failed]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (homeMenu || profileMenu || sortMenu || memoMenu) {
+        setHomeMenu(false);
+        setProfileMenu(false);
+        setSortMenu(false);
+        setMemoMenu(false);
+        return true;
+      }
+      if (tab === 'home' && homeEditMode) {
+        setHomeEditMode(null);
+        return true;
+      }
+      if (tab === 'memo' && memoEditMode) {
+        setMemoEditMode(null);
+        return true;
+      }
+      if (tab === 'photos' && photoOwner === 'partner') {
+        setPhotoOwner('mine');
+        setPhotoTab('single');
+        if (partnerReturnTab !== 'photos') setTab(partnerReturnTab);
+        return true;
+      }
+      if (tab !== 'home') {
+        setTab('home');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [homeMenu, profileMenu, sortMenu, memoMenu, tab, homeEditMode, memoEditMode, photoOwner, partnerReturnTab]);
 
   const elapsed = data.firstDay ? daysBetween(data.firstDay, today) : 0;
   const records = [...data.records].sort((a, b) => b.date.localeCompare(a.date));
@@ -304,6 +340,7 @@ function AppContent() {
               homeDragging={homeDragging}
               randomOrder={randomOrder}
               sortMenu={sortMenu}
+              scrollTopTick={tab === 'home' ? scrollTopTick : 0}
               onSetHomeEditMode={setHomeEditMode}
               onSetHomeDragging={setHomeDragging}
               onOpenRelationship={() => setPanel('relationship')}
@@ -349,6 +386,7 @@ function AppContent() {
               dress={photoOwner === 'mine' || photoTab === 'together' ? () => setPanel('wardrobe') : undefined}
               open={(entry, index) => setViewing({ id: entry.id, index })}
               add={() => setComposing({})}
+              scrollTopTick={tab === 'photos' ? scrollTopTick : 0}
             />
           ) : (
             <MemoBoard
@@ -358,6 +396,9 @@ function AppContent() {
               setSelectedCategory={setMemoCategory}
               menuOpen={memoMenu}
               setMenuOpen={setMemoMenu}
+              editMode={memoEditMode}
+              setEditMode={setMemoEditMode}
+              scrollTopTick={tab === 'memo' ? scrollTopTick : 0}
               onAddCategory={actions.addMemoCategory}
               onDeleteCategory={actions.deleteMemoCategory}
               onOpenMemo={(memo) => openMemoEditor(memo, true, memo.category)}
@@ -390,6 +431,15 @@ function AppContent() {
                 accessibilityState={{ selected: active }}
                 aria-selected={active}
                 onPress={() => {
+                  if (value === tab) {
+                    hapticLight();
+                    if (value === 'calendar') {
+                      setCalendarFocus((previous) => ({ date: today, revision: (previous?.revision ?? 0) + 1 }));
+                    } else {
+                      setScrollTopTick((n) => n + 1);
+                    }
+                    return;
+                  }
                   if (value === 'photos') {
                     setPhotoOwner('mine');
                     setPhotoTab('single');

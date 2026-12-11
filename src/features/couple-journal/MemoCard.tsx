@@ -3,6 +3,7 @@ import {
 } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { hapticLight, hapticMedium, hapticSelection } from '../../shared/ui/haptics';
 import { colors, fonts, ui } from '../../shared/ui/ui';
 import {
   clampWidgetHeight, nextWidgetSize, snapWidgetSize, widgetHeights, type MemoNote, type WidgetSize,
@@ -46,6 +47,7 @@ export function MemoCard({
 
   const [liveHeight, setLiveHeight] = useState<number | null>(null);
   const dragStartHeight = useRef(widgetHeights[memo.size]);
+  const lastSnapped = useRef<WidgetSize>(memo.size);
   const dragged = useRef(false);
   const baseHeight = collapsed ? widgetHeights.sm : widgetHeights[memo.size];
   const currentHeight = liveHeight ?? baseHeight;
@@ -67,17 +69,25 @@ export function MemoCard({
         onPanResponderGrant: () => {
           dragged.current = false;
           dragStartHeight.current = callbacks.current.baseHeight;
+          lastSnapped.current = callbacks.current.size;
           setLiveHeight(callbacks.current.baseHeight);
           callbacks.current.onResizeStateChange?.(true);
         },
         onPanResponderMove: (_, { dy }) => {
           if (Math.abs(dy) > 4) dragged.current = true;
-          setLiveHeight(clampWidgetHeight(dragStartHeight.current + dy));
+          const nextH = clampWidgetHeight(dragStartHeight.current + dy);
+          const nextSnap = snapWidgetSize(nextH);
+          if (nextSnap !== lastSnapped.current) {
+            lastSnapped.current = nextSnap;
+            hapticSelection();
+          }
+          setLiveHeight(nextH);
         },
         onPanResponderRelease: (_, { dy }) => {
           setLiveHeight(null);
           callbacks.current.onResizeStateChange?.(false);
           if (!dragged.current) {
+            hapticSelection();
             callbacks.current.onResize?.(nextWidgetSize(callbacks.current.size));
           } else {
             const snapped = snapWidgetSize(clampWidgetHeight(dragStartHeight.current + dy));
@@ -107,7 +117,12 @@ export function MemoCard({
   const maxLines = isCompact ? 1 : Math.max(1, Math.floor(availableBodyHeight / bodyLineHeight));
   const visibleItems = sortedItems.slice(0, maxItems);
 
-  const longPressHandler = editMode === null ? onLongPress : undefined;
+  const longPressHandler = editMode === null && onLongPress
+    ? () => {
+        hapticMedium();
+        onLongPress();
+      }
+    : undefined;
   const longPressDelay = 450;
 
   return (
@@ -185,7 +200,10 @@ export function MemoCard({
                 accessibilityRole="checkbox"
                 accessibilityLabel={item.text}
                 accessibilityState={{ checked: item.done }}
-                onPress={() => onToggleItem(item.id)}
+                onPress={() => {
+                  hapticLight();
+                  onToggleItem(item.id);
+                }}
                 onLongPress={longPressHandler}
                 delayLongPress={longPressDelay}
                 style={({ pressed }) => [styles.checkRow, pressed && ui.pressed]}

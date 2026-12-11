@@ -1,5 +1,5 @@
 import { Crop, LayoutGrid, Plus, SquarePen, Star, Trash2, X } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, colors, fonts, ui, useLayout } from '../../shared/ui/ui';
 import { widgetVerticalGap, type MemoNote, type WidgetSize } from './coupleJournal';
@@ -16,6 +16,9 @@ export function MemoBoard({
   setSelectedCategory,
   menuOpen,
   setMenuOpen,
+  editMode,
+  setEditMode,
+  scrollTopTick = 0,
   onAddCategory,
   onDeleteCategory,
   onOpenMemo,
@@ -33,6 +36,9 @@ export function MemoBoard({
   setSelectedCategory: (category: string) => void;
   menuOpen: boolean;
   setMenuOpen: (open: boolean) => void;
+  editMode: WidgetEditMode;
+  setEditMode: (mode: WidgetEditMode | ((prev: WidgetEditMode) => WidgetEditMode)) => void;
+  scrollTopTick?: number;
   onAddCategory: (name: string) => void;
   onDeleteCategory: (name: string) => void;
   onOpenMemo: (memo: MemoNote) => void;
@@ -45,11 +51,27 @@ export function MemoBoard({
   onDeleteMemo: (memoId: string) => void;
 }) {
   const { width } = useLayout();
-  const [editMode, setEditMode] = useState<WidgetEditMode>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const lastDragEndRef = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<MemoNote>();
   const [addingCategory, setAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
+
+  useEffect(() => {
+    if (scrollTopTick > 0) scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [scrollTopTick]);
+
+  function handleDragState(active: boolean) {
+    if (!active) lastDragEndRef.current = Date.now();
+    setDragging(active);
+  }
+
+  function handleBackgroundDismiss() {
+    if (editMode && !dragging && Date.now() - lastDragEndRef.current > 220) {
+      setEditMode(null);
+    }
+  }
 
   const activeCategory = selectedCategory !== '전체' && categories.includes(selectedCategory) ? selectedCategory : '전체';
   const filtered = [...memos]
@@ -95,7 +117,7 @@ export function MemoBoard({
         onToggleItem={(itemId) => onToggleItem(memo.id, itemId)}
         onToggleCollapse={() => onToggleCollapse(memo.id)}
         onResize={(size) => onResize(memo.id, size)}
-        onResizeStateChange={setDragging}
+        onResizeStateChange={handleDragState}
         onTogglePin={() => onTogglePin(memo.id)}
         onDelete={() => setConfirmDelete(memo)}
         onLongPress={() => setEditMode('reorder')}
@@ -144,7 +166,15 @@ export function MemoBoard({
         </>
       )}
 
-      <ScrollView scrollEnabled={!dragging} contentContainerStyle={styles.scrollContent}>
+      <ScrollView ref={scrollRef} scrollEnabled={!dragging} contentContainerStyle={styles.scrollContent}>
+        <View style={styles.boardTapArea}>
+        {!!editMode && (
+          <Pressable
+            accessible={false}
+            onPress={handleBackgroundDismiss}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
         <Text accessibilityRole="header" style={styles.screenTitle}>
           메모
         </Text>
@@ -274,7 +304,7 @@ export function MemoBoard({
             twoColumns={twoColumns}
             renderCard={(memo) => renderCard(memo)}
             onDrop={(draggedId, targetId) => onDropReorder(draggedId, targetId, activeCategory)}
-            onDragStateChange={setDragging}
+            onDragStateChange={handleDragState}
           />
         ) : twoColumns ? (
           <View style={styles.masonry}>
@@ -284,6 +314,7 @@ export function MemoBoard({
         ) : (
           <View style={styles.column}>{filtered.map(renderCard)}</View>
         )}
+        </View>
       </ScrollView>
 
       {!editMode && (
@@ -306,10 +337,15 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   scrollContent: {
+    flexGrow: 1,
     paddingHorizontal: 20,
     paddingTop: 2,
     paddingBottom: 92,
+  },
+  boardTapArea: {
+    flexGrow: 1,
     gap: 12,
+    position: 'relative',
   },
   screenTitle: {
     fontFamily: fonts.strong,
