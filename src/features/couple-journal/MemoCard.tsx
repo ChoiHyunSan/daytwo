@@ -12,6 +12,7 @@ import {
 export type WidgetEditMode = 'reorder' | 'resize' | 'delete' | 'pin' | null;
 
 const sizeLabels: Record<WidgetSize, string> = { sm: '소', md: '중', lg: '대' };
+const checklistRowPitch = 18.5;
 
 export function MemoCard({
   memo,
@@ -53,6 +54,7 @@ export function MemoCard({
   const currentHeight = liveHeight ?? baseHeight;
   const previewSize = snapWidgetSize(currentHeight);
   const isCompact = currentHeight <= widgetHeights.sm + 12;
+  const isSingleRow = collapsed || isCompact;
 
   const callbacks = useRef({ onResize, onResizeStateChange, baseHeight, size: memo.size });
   callbacks.current = { onResize, onResizeStateChange, baseHeight, size: memo.size };
@@ -108,14 +110,39 @@ export function MemoCard({
     [memo.items],
   );
 
+  const canShowStar = !isHome && !editMode && Boolean(onTogglePin);
+  const showPinChip = editMode === 'pin' && Boolean(onTogglePin);
+  const showDeleteChip = editMode === 'delete' && Boolean(onDelete);
+  const hasFooterControl = canShowStar || showPinChip || showDeleteChip;
+  const showInlineControl = isSingleRow && hasFooterControl;
+  const showFooterRow = !isSingleRow && (hasFooterControl || memo.images.length > 0);
+  const showHeaderRow = hasTitle || isHome;
+
   const bodyFontSize = Math.min(13, Math.max(10.5, (memo.fontSize ?? 15) - 3.5));
-  const bodyLineHeight = Math.round(bodyFontSize * 1.4);
+  const bodyLineHeight = Math.round(bodyFontSize * 1.32);
   const titleColor = memo.textColor ?? colors.ink;
-  const headerOverhead = hasTitle || isHome ? 46 : 18;
-  const availableBodyHeight = Math.max(16, currentHeight - headerOverhead);
-  const maxItems = isCompact ? 1 : Math.max(1, Math.floor(availableBodyHeight / 19));
-  const maxLines = isCompact ? 1 : Math.max(1, Math.floor(availableBodyHeight / bodyLineHeight));
+
+  // Exact vertical budget so body/checklist NEVER overlaps the bottom star/footer controls
+  const verticalPadding = isSingleRow ? 12 : showFooterRow ? 13 : 17;
+  const headerOverhead = showHeaderRow ? 23 : 0;
+  const footerOverhead = showFooterRow ? 22 : 0;
+  const availableBodyHeight = Math.max(15, currentHeight - 2 - verticalPadding - headerOverhead - footerOverhead);
+
+  const maxItems = isSingleRow
+    ? (sortedItems.length > 0 ? 1 : 0)
+    : sortedItems.length > 0
+      ? Math.max(1, Math.floor(availableBodyHeight / checklistRowPitch))
+      : 0;
   const visibleItems = sortedItems.slice(0, maxItems);
+  const usedByItems = visibleItems.length * checklistRowPitch;
+  const remainingForBody = availableBodyHeight - usedByItems;
+  const maxLines = !memo.body
+    ? 0
+    : isSingleRow
+      ? (visibleItems.length === 0 ? 1 : 0)
+      : visibleItems.length > 0
+        ? Math.floor(remainingForBody / bodyLineHeight)
+        : Math.max(1, Math.floor(availableBodyHeight / bodyLineHeight));
 
   const longPressHandler = editMode === null && onLongPress
     ? () => {
@@ -125,183 +152,222 @@ export function MemoCard({
     : undefined;
   const longPressDelay = 450;
 
+  function handlePinToggle() {
+    if (!onTogglePin) return;
+    hapticLight();
+    onTogglePin();
+  }
+
+  const cardTapAction = showPinChip ? handlePinToggle : showDeleteChip ? onDelete : onOpen;
+
+  const starButtonNode = canShowStar ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={memo.pinned ? `${memo.title || '메모'} 홈 표시 해제` : `${memo.title || '메모'} 홈에 표시`}
+      accessibilityState={{ selected: memo.pinned }}
+      hitSlop={isSingleRow ? { top: 6, bottom: 6, left: 4, right: 4 } : { top: 6, bottom: 8, left: 10, right: 8 }}
+      onPress={handlePinToggle}
+      style={({ pressed }) => [
+        isSingleRow ? styles.starInlineButton : styles.starFooterButton,
+        pressed && ui.pressed,
+      ]}
+    >
+      <Star
+        size={14}
+        color={memo.pinned ? '#D8A71E' : '#C8BFC3'}
+        fill={memo.pinned ? '#F0C825' : 'none'}
+        strokeWidth={1.8}
+      />
+    </Pressable>
+  ) : null;
+
+  const editChipNode = showPinChip ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={memo.pinned ? '홈 즐겨찾기 해제' : '홈 즐겨찾기 추가'}
+      onPress={handlePinToggle}
+      style={[styles.editChip, memo.pinned && styles.editChipActive]}
+    >
+      <Star size={12} color={memo.pinned ? '#C99600' : colors.muted} fill={memo.pinned ? '#F0C825' : 'none'} strokeWidth={1.8} />
+      <Text style={styles.editChipText}>{memo.pinned ? '홈 표시 중' : '홈에 고정'}</Text>
+    </Pressable>
+  ) : showDeleteChip ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={isHome ? `${memo.title || '메모'} 위젯 숨기기` : `${memo.title || '메모'} 삭제`}
+      onPress={onDelete}
+      style={[styles.editChip, styles.editChipDanger]}
+    >
+      <Trash2 size={12} color={colors.danger} strokeWidth={1.8} />
+      <Text style={[styles.editChipText, styles.editChipDangerText]}>
+        {isHome ? '제거' : '삭제'}
+      </Text>
+    </Pressable>
+  ) : null;
+
+  const inlineControlNode = showInlineControl ? (starButtonNode ?? editChipNode) : null;
+
   return (
     <View style={styles.cardOuter} collapsable={false}>
       <View
         collapsable={false}
         style={[
           styles.card,
+          showFooterRow && styles.cardWithFooter,
           { backgroundColor: memo.background || colors.white, height: currentHeight },
-          isCompact && styles.cardCompact,
+          isSingleRow && styles.cardCompact,
           editMode && styles.cardEditing,
           liveHeight !== null && styles.cardResizing,
         ]}
       >
-        <Pressable
+        <View
           collapsable={false}
-          disabled={!longPressHandler}
-          onLongPress={longPressHandler}
-          delayLongPress={longPressDelay}
           pointerEvents={editMode === 'resize' || editMode === 'reorder' ? 'none' : undefined}
-          style={[styles.cardInner, isCompact && styles.cardInnerCompact]}
+          style={[styles.cardInner, isSingleRow && styles.cardInnerCompact]}
         >
-          {(hasTitle || isHome) && (
-          <View style={styles.cardHeader}>
-            {hasTitle ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${memo.title} 메모 열기`}
-                onPress={onOpen}
-                onLongPress={longPressHandler}
-                delayLongPress={longPressDelay}
-                style={({ pressed }) => [styles.cardTitleTarget, pressed && ui.pressed]}
-              >
-                <Text
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                  style={[isHome ? styles.cardTitleHome : styles.cardTitleBoard, { color: titleColor }]}
-                >
-                  {memo.title}
-                </Text>
-              </Pressable>
-            ) : (
-              <View style={ui.grow} />
-            )}
-            {isHome && onOpenBoard && editMode !== 'reorder' && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="메모 전체 보기"
-                onPress={onOpenBoard}
-                style={({ pressed }) => [styles.cardHeaderAction, pressed && ui.pressed]}
-              >
-                <List size={13} color={colors.muted} strokeWidth={1.8} />
-              </Pressable>
-            )}
-            {canCollapse && editMode !== 'reorder' && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={collapsed ? `${memo.title} 메모 펼치기` : `${memo.title} 메모 접기`}
-                onPress={onToggleCollapse}
-                style={({ pressed }) => [styles.cardHeaderAction, pressed && ui.pressed]}
-              >
-                {collapsed
-                  ? <ChevronLeft size={15} color={colors.muted} strokeWidth={1.8} />
-                  : <ChevronDown size={15} color={colors.muted} strokeWidth={1.8} />}
-              </Pressable>
-            )}
-          </View>
-        )}
-
-        {!collapsed && !(isCompact && hasTitle) && (
-          <View style={styles.cardBody}>
-            {visibleItems.map((item) => (
-              <Pressable
-                key={item.id}
-                accessibilityRole="checkbox"
-                accessibilityLabel={item.text}
-                accessibilityState={{ checked: item.done }}
-                onPress={() => {
-                  hapticLight();
-                  onToggleItem(item.id);
-                }}
-                onLongPress={longPressHandler}
-                delayLongPress={longPressDelay}
-                style={({ pressed }) => [styles.checkRow, pressed && ui.pressed]}
-              >
-                <View style={[styles.checkCircle, item.done && styles.checkCircleDone]}>
-                  {item.done && <Check size={9.5} color={colors.completed} strokeWidth={2.5} />}
-                </View>
-                <Text
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                  style={[styles.checkText, item.done && styles.checkTextDone]}
-                >
-                  {item.text}
-                </Text>
-              </Pressable>
-            ))}
-
-            {!!memo.body && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${memo.title || '메모'} 내용 편집`}
-                onPress={onOpen}
-                onLongPress={longPressHandler}
-                delayLongPress={longPressDelay}
-                style={({ pressed }) => [styles.bodyTouch, pressed && ui.dim]}
-              >
-                <Text
-                  numberOfLines={maxLines}
-                  ellipsizeMode="tail"
-                  style={[
-                    styles.bodyText,
-                    {
-                      color: titleColor,
-                      fontFamily: memo.bold ? fonts.strong : fonts.body,
-                      fontSize: bodyFontSize,
-                      lineHeight: bodyLineHeight,
-                      fontStyle: memo.italic ? 'italic' : 'normal',
-                      textDecorationLine: memo.underline ? 'underline' : 'none',
-                    },
-                  ]}
-                >
-                  {memo.body.replace(/\n\s*\n+/g, '\n')}
-                </Text>
-              </Pressable>
-            )}
-
-            {!!memo.images.length && !isCompact && (
-              <View style={styles.imageMeta}>
-                <ImageIcon size={11} color={colors.muted} strokeWidth={1.8} />
-                <Text style={styles.imageMetaText}>사진 {memo.images.length}장</Text>
-              </View>
-            )}
-          </View>
-        )}
-        </Pressable>
-
-        {!isHome && !collapsed && !editMode && onTogglePin && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={memo.pinned ? `${memo.title || '메모'} 홈 표시 해제` : `${memo.title || '메모'} 홈에 표시`}
-            accessibilityState={{ selected: memo.pinned }}
-            onPress={onTogglePin}
-            style={({ pressed }) => [styles.starButton, pressed && ui.pressed]}
-          >
-            <Star
-              size={14}
-              color={memo.pinned ? '#D8A71E' : '#C8BFC3'}
-              fill={memo.pinned ? '#F0C825' : 'none'}
-              strokeWidth={1.8}
+          {longPressHandler && (
+            <Pressable
+              accessible={false}
+              onLongPress={longPressHandler}
+              delayLongPress={longPressDelay}
+              style={StyleSheet.absoluteFill}
             />
-          </Pressable>
-        )}
+          )}
 
-        {editMode === 'pin' && onTogglePin && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={memo.pinned ? '홈 즐겨찾기 해제' : '홈 즐겨찾기 추가'}
-            onPress={onTogglePin}
-            style={[styles.floatingEditChip, memo.pinned && styles.editChipActive]}
-          >
-            <Star size={12} color={memo.pinned ? '#C99600' : colors.muted} fill={memo.pinned ? '#F0C825' : 'none'} strokeWidth={1.8} />
-            <Text style={styles.editChipText}>{memo.pinned ? '홈 표시 중' : '홈에 고정'}</Text>
-          </Pressable>
-        )}
+          {showHeaderRow && (
+            <View style={styles.cardHeader}>
+              {hasTitle ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${memo.title} 메모 열기`}
+                  onPress={cardTapAction}
+                  onLongPress={longPressHandler}
+                  delayLongPress={longPressDelay}
+                  style={({ pressed }) => [styles.cardTitleTarget, pressed && ui.pressed]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    style={[isHome ? styles.cardTitleHome : styles.cardTitleBoard, { color: titleColor }]}
+                  >
+                    {memo.title}
+                  </Text>
+                </Pressable>
+              ) : (
+                <View style={ui.grow} />
+              )}
 
-        {editMode === 'delete' && onDelete && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={isHome ? `${memo.title || '메모'} 위젯 숨기기` : `${memo.title || '메모'} 삭제`}
-            onPress={onDelete}
-            style={[styles.floatingEditChip, styles.editChipDanger]}
-          >
-            <Trash2 size={12} color={colors.danger} strokeWidth={1.8} />
-            <Text style={[styles.editChipText, styles.editChipDangerText]}>
-              {isHome ? '제거' : '삭제'}
-            </Text>
-          </Pressable>
-        )}
+              {inlineControlNode}
+
+              {isHome && onOpenBoard && !editMode && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="메모 전체 보기"
+                  onPress={onOpenBoard}
+                  style={({ pressed }) => [styles.cardHeaderAction, pressed && ui.pressed]}
+                >
+                  <List size={13} color={colors.muted} strokeWidth={1.8} />
+                </Pressable>
+              )}
+
+              {canCollapse && !editMode && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={collapsed ? `${memo.title} 메모 펼치기` : `${memo.title} 메모 접기`}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                  onPress={onToggleCollapse}
+                  style={({ pressed }) => [styles.cardHeaderAction, pressed && ui.pressed]}
+                >
+                  {collapsed
+                    ? <ChevronLeft size={15} color={colors.muted} strokeWidth={1.8} />
+                    : <ChevronDown size={15} color={colors.muted} strokeWidth={1.8} />}
+                </Pressable>
+              )}
+            </View>
+          )}
+
+          {!collapsed && !(isCompact && hasTitle) && (
+            <View style={isSingleRow ? styles.compactBodyRow : styles.cardBody}>
+              <View style={isSingleRow ? styles.compactBodyContent : styles.bodyFlow}>
+                {visibleItems.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={item.text}
+                    accessibilityState={{ checked: item.done }}
+                    onPress={() => {
+                      if (editMode) {
+                        cardTapAction?.();
+                        return;
+                      }
+                      hapticLight();
+                      onToggleItem(item.id);
+                    }}
+                    onLongPress={longPressHandler}
+                    delayLongPress={longPressDelay}
+                    style={({ pressed }) => [styles.checkRow, pressed && ui.pressed]}
+                  >
+                    <View style={[styles.checkCircle, item.done && styles.checkCircleDone]}>
+                      {item.done && <Check size={9.5} color={colors.completed} strokeWidth={2.5} />}
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      style={[styles.checkText, item.done && styles.checkTextDone]}
+                    >
+                      {item.text}
+                    </Text>
+                  </Pressable>
+                ))}
+
+                {maxLines >= 1 && !!memo.body && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${memo.title || '메모'} 내용 편집`}
+                    onPress={cardTapAction}
+                    onLongPress={longPressHandler}
+                    delayLongPress={longPressDelay}
+                    style={({ pressed }) => [styles.bodyTouch, pressed && ui.dim]}
+                  >
+                    <Text
+                      numberOfLines={maxLines}
+                      ellipsizeMode="tail"
+                      style={[
+                        styles.bodyText,
+                        {
+                          color: titleColor,
+                          fontFamily: memo.bold ? fonts.strong : fonts.body,
+                          fontSize: bodyFontSize,
+                          lineHeight: bodyLineHeight,
+                          fontStyle: memo.italic ? 'italic' : 'normal',
+                          textDecorationLine: memo.underline ? 'underline' : 'none',
+                        },
+                      ]}
+                    >
+                      {memo.body.replace(/\n\s*\n+/g, '\n')}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+
+              {isSingleRow && !showHeaderRow && inlineControlNode}
+            </View>
+          )}
+
+          {showFooterRow && (
+            <View style={styles.cardFooter}>
+              {memo.images.length > 0 ? (
+                <View style={styles.imageMeta}>
+                  <ImageIcon size={11} color={colors.muted} strokeWidth={1.8} />
+                  <Text style={styles.imageMetaText}>사진 {memo.images.length}장</Text>
+                </View>
+              ) : (
+                <View />
+              )}
+              {starButtonNode ?? editChipNode}
+            </View>
+          )}
+        </View>
 
         {editMode === 'resize' && !collapsed && (
           <View pointerEvents="none" style={[styles.sizeBadge, liveHeight !== null && styles.sizeBadgeActive]}>
@@ -338,7 +404,8 @@ const styles = StyleSheet.create({
   },
   cardInner: {
     flex: 1,
-    gap: 3,
+    gap: 2,
+    position: 'relative',
   },
   cardInnerCompact: {
     justifyContent: 'center',
@@ -350,9 +417,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 9,
     paddingBottom: 8,
-    gap: 3,
     overflow: 'hidden',
     boxShadow: '0px 1px 3px rgba(80, 54, 64, 0.08)',
+  },
+  cardWithFooter: {
+    paddingTop: 8,
+    paddingBottom: 5,
   },
   cardCompact: {
     paddingTop: 6,
@@ -368,8 +438,8 @@ const styles = StyleSheet.create({
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    minHeight: 22,
+    gap: 3,
+    minHeight: 20,
   },
   cardTitleTarget: {
     flex: 1,
@@ -397,17 +467,33 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   cardBody: {
     flex: 1,
+    minHeight: 0,
+    overflow: 'hidden',
+  },
+  bodyFlow: {
+    flex: 1,
     gap: 1.5,
+    overflow: 'hidden',
+  },
+  compactBodyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  compactBodyContent: {
+    flex: 1,
+    minWidth: 0,
   },
   checkRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 18,
-    paddingVertical: 1,
+    minHeight: 17,
+    paddingVertical: 0.5,
     borderRadius: 4,
   },
   checkCircle: {
@@ -438,46 +524,58 @@ const styles = StyleSheet.create({
     textDecorationLine: 'line-through',
   },
   bodyTouch: {
-    paddingVertical: 1,
+    paddingVertical: 0.5,
   },
   bodyText: {
     color: colors.ink,
     letterSpacing: -0.15,
   },
+  cardFooter: {
+    height: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    flexShrink: 0,
+  },
   imageMeta: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginTop: 1,
   },
   imageMetaText: {
     fontFamily: fonts.body,
     fontSize: 10,
     color: colors.muted,
   },
-  starButton: {
-    position: 'absolute',
-    right: 6,
-    bottom: 4,
+  starInlineButton: {
     width: 26,
     height: 26,
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
-  floatingEditChip: {
-    position: 'absolute',
-    right: 8,
-    bottom: 6,
+  starFooterButton: {
+    width: 26,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -4,
+    flexShrink: 0,
+  },
+  editChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: '#FFFFFFEE',
+    flexShrink: 0,
   },
   editChipActive: {
     borderColor: '#E3B93B',
@@ -489,7 +587,7 @@ const styles = StyleSheet.create({
   },
   editChipText: {
     fontFamily: fonts.strong,
-    fontSize: 10.5,
+    fontSize: 10,
     color: colors.ink,
     letterSpacing: -0.15,
   },
