@@ -42,6 +42,9 @@ if [[ "$platform" == android ]]; then
     const file = "android/gradle.properties";
     const updates = {
       "org.gradle.jvmargs": "-Xmx4096m -XX:MaxMetaspaceSize=1024m",
+      "org.gradle.caching": "true",
+      "org.gradle.parallel": "true",
+      "org.gradle.configureondemand": "true",
       "android.enableMinifyInReleaseBuilds": "true",
       "android.enableShrinkResourcesInReleaseBuilds": "true",
       "android.enablePngCrunchInReleaseBuilds": "true",
@@ -64,9 +67,27 @@ if [[ "$platform" == android ]]; then
     }
     fs.writeFileSync(file, next.join("\n") + "\n");
   '
-  (cd android && ./gradlew --no-daemon \
-    "-PreactNativeArchitectures=$abis" \
-    :app:assembleRelease)
+  gradle_args=(
+    --no-daemon
+    --build-cache
+    --parallel
+    "-PreactNativeArchitectures=$abis"
+    -x lintVitalAnalyzeRelease
+    -x lintVitalReportRelease
+    -x lintVitalRelease
+  )
+  if [[ -n "${DAYTWO_KEYSTORE_PATH:-}" && -f "${DAYTWO_KEYSTORE_PATH}" ]]; then
+    : "${DAYTWO_KEYSTORE_PASSWORD:?DAYTWO_KEYSTORE_PASSWORD is required when DAYTWO_KEYSTORE_PATH is set}"
+    : "${DAYTWO_KEY_ALIAS:?DAYTWO_KEY_ALIAS is required when DAYTWO_KEYSTORE_PATH is set}"
+    : "${DAYTWO_KEY_PASSWORD:?DAYTWO_KEY_PASSWORD is required when DAYTWO_KEYSTORE_PATH is set}"
+    gradle_args+=(
+      "-PDAYTWO_UPLOAD_STORE_FILE=${DAYTWO_KEYSTORE_PATH}"
+      "-PDAYTWO_UPLOAD_STORE_PASSWORD=${DAYTWO_KEYSTORE_PASSWORD}"
+      "-PDAYTWO_UPLOAD_KEY_ALIAS=${DAYTWO_KEY_ALIAS}"
+      "-PDAYTWO_UPLOAD_KEY_PASSWORD=${DAYTWO_KEY_PASSWORD}"
+    )
+  fi
+  (cd android && ./gradlew "${gradle_args[@]}" :app:assembleRelease)
   mkdir -p "$artifacts/android"
   cp android/app/build/outputs/apk/release/app-release.apk "$stage/daytwo-demo.apk"
   zip -9 -q -j "$stage/daytwo-demo.apk.zip" "$stage/daytwo-demo.apk"
