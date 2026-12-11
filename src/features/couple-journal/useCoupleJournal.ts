@@ -3,7 +3,7 @@ import type { JournalRepository } from '../../services/repository/journalReposit
 import { defaultJournalRepository } from '../../services/repository/localJournalRepository';
 import { emptyCoupleJournal, type CoupleJournal } from './coupleJournal';
 
-const minRefreshDurationMs = 350;
+const minRefreshDurationMs = 520;
 
 export function useCoupleJournal(repository: JournalRepository = defaultJournalRepository) {
   const [data, setData] = useState(emptyCoupleJournal);

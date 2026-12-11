@@ -13,7 +13,7 @@ const sizes = process.env.COUPLE_STANDARD_ONLY === '1'
 async function verify(browser, viewport, capture) {
   const context = await browser.newContext({ viewport, locale: 'ko-KR', timezoneId: 'Asia/Seoul', hasTouch: true });
   const page = await context.newPage();
-  await page.clock.setFixedTime(new Date('2026-12-09T12:00:00+09:00'));
+  await page.clock.setSystemTime(new Date('2026-12-09T12:00:00+09:00'));
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const button = (label) => page.getByRole('button', { name: label, exact: true });
@@ -39,6 +39,23 @@ async function verify(browser, viewport, capture) {
       ['홈', '캘린더', '사진', '메모'],
     );
     assert.equal(await tab('홈').getAttribute('aria-selected'), 'true');
+    // Elastic pull-to-refresh physically pulls content down and springs back up
+    const ddayBeforePull = await button('함께한 날 편집').boundingBox();
+    assert.ok(ddayBeforePull);
+    const pullX = Math.round(viewport.width * 0.5);
+    const pullStartY = Math.round(ddayBeforePull.y + 30);
+    await page.mouse.move(pullX, pullStartY);
+    await page.mouse.down();
+    await page.mouse.move(pullX, pullStartY + 130, { steps: 10 });
+    const ddayDuringPull = await button('함께한 날 편집').boundingBox();
+    assert.ok(ddayDuringPull && ddayDuringPull.y > ddayBeforePull.y + 25, 'PullToRefresh should physically translate content downward');
+    await page.mouse.up();
+    await page.waitForTimeout(1100);
+    const ddayAfterPull = await button('함께한 날 편집').boundingBox();
+    assert.ok(
+      ddayAfterPull && Math.abs(ddayAfterPull.y - ddayBeforePull.y) < 3,
+      `PullToRefresh should spring content cleanly back to top (before=${ddayBeforePull.y}, after=${ddayAfterPull?.y})`,
+    );
     await shot('01-home');
 
     // Speech bubble edit (20-char cap)

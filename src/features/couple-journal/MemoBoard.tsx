@@ -1,7 +1,8 @@
 import { Crop, LayoutGrid, Plus, SquarePen, Star, Trash2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, colors, createRefreshControl, fonts, ui, useLayout } from '../../shared/ui/ui';
+import { PullToRefresh } from '../../shared/ui/PullToRefresh';
+import { Button, colors, fonts, ui, useLayout } from '../../shared/ui/ui';
 import { widgetVerticalGap, type MemoNote, type WidgetSize } from './coupleJournal';
 import { DraggableWidgetGrid } from './DraggableWidgetGrid';
 import { MemoCard, type WidgetEditMode } from './MemoCard';
@@ -170,10 +171,17 @@ export function MemoBoard({
         </>
       )}
 
+      <PullToRefresh
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        enabled={Boolean(onRefresh) && !editMode && !dragging}
+      >
+        {({ onScroll, scrollProps }) => (
       <ScrollView
         ref={scrollRef}
         scrollEnabled={!dragging}
-        refreshControl={onRefresh && !editMode && !dragging ? createRefreshControl(refreshing, onRefresh) : undefined}
+        {...scrollProps}
+        onScroll={onScroll}
         contentContainerStyle={styles.scrollContent}
       >
         <View style={styles.boardTapArea}>
@@ -325,6 +333,8 @@ export function MemoBoard({
         )}
         </View>
       </ScrollView>
+        )}
+      </PullToRefresh>
 
       {!editMode && (
         <Pressable

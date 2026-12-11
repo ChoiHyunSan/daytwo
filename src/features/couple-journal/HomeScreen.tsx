@@ -4,7 +4,8 @@ import {
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { DaylogEntry, Mood } from '../../shared/domain/model';
-import { colors, createRefreshControl, fonts, touchTarget, ui } from '../../shared/ui/ui';
+import { PullToRefresh } from '../../shared/ui/PullToRefresh';
+import { colors, fonts, touchTarget, ui } from '../../shared/ui/ui';
 import {
   widgetHeights, widgetVerticalGap,
   type CoupleJournal, type MemoNote, type PersonIndex, type SymbolColors, type WidgetSize,
@@ -268,10 +269,17 @@ export function HomeScreen({
   );
 
   return (
+    <PullToRefresh
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      enabled={Boolean(onRefresh) && !homeEditMode && !homeDragging}
+    >
+      {({ onScroll, scrollProps }) => (
     <ScrollView
       ref={scrollRef}
       scrollEnabled={!homeDragging}
-      refreshControl={onRefresh && !homeEditMode && !homeDragging ? createRefreshControl(refreshing, onRefresh) : undefined}
+      {...scrollProps}
+      onScroll={onScroll}
       contentContainerStyle={styles.home}
     >
       {!!homeEditMode && (
@@ -407,6 +415,8 @@ export function HomeScreen({
         )}
       </View>
     </ScrollView>
+      )}
+    </PullToRefresh>
   );
 }
 

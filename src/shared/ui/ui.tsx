@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactElement, type ReactNode, type Ref } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type Ref } from 'react';
 import { ArrowLeft, Save, X } from 'lucide-react-native';
 import {
-  AccessibilityInfo, Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch,
-  Text, TextInput, View, useWindowDimensions, type RefreshControlProps, type StyleProp, type TextInputProps, type ViewStyle,
+  AccessibilityInfo, Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Switch,
+  Text, TextInput, View, useWindowDimensions, type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PullToRefresh } from './PullToRefresh';
 
 export type Icon = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 
@@ -47,18 +48,6 @@ export function useLayout() {
 
 export const fonts = { body: 'Pretendard', strong: 'PretendardBold', number: 'PlexMono' };
 export const touchTarget = Platform.OS === 'android' ? 48 : 44;
-
-export function createRefreshControl(refreshing: boolean, onRefresh: () => void): ReactElement<RefreshControlProps> {
-  return (
-    <RefreshControl
-      refreshing={refreshing}
-      onRefresh={onRefresh}
-      colors={[colors.primary]}
-      tintColor={colors.primary}
-      progressBackgroundColor={colors.white}
-    />
-  );
-}
 
 export function useReducedMotion() {
   const [reduced, setReduced] = useState(() =>
@@ -148,11 +137,11 @@ export function Notice({ text, error = false }: { text: string; error?: boolean 
 export function Sheet({
   title, close, children, footer, overlay, locked = false, fullHeight = false, scroll = true, scrollEnabled = true, dirty = false,
   continueLabel = '계속 편집', unsavedMessage = '지금 닫으면 저장하지 않은 변경 사항이 사라져요.',
-  alternateExit, scrollRef, refreshControl, plainHeader = false, headerLeftIcon, headerRight, contentStyle,
+  alternateExit, scrollRef, refreshing = false, onRefresh, plainHeader = false, headerLeftIcon, headerRight, contentStyle,
 }: {
   title: string; close: () => void; children: ReactNode; footer?: ReactNode; overlay?: ReactNode; locked?: boolean; fullHeight?: boolean;
   scroll?: boolean; scrollEnabled?: boolean; dirty?: boolean; continueLabel?: string; unsavedMessage?: string; scrollRef?: Ref<ScrollView>;
-  refreshControl?: ReactElement<RefreshControlProps>;
+  refreshing?: boolean; onRefresh?: () => void;
   plainHeader?: boolean; headerLeftIcon?: Icon; headerRight?: ReactNode; contentStyle?: StyleProp<ViewStyle>;
   alternateExit?: { prompt: string; label: string; confirm: () => void; cancel: () => void };
 }) {
@@ -244,17 +233,35 @@ export function Sheet({
             </View>
             {(() => {
               const body = scroll ? (
-                <ScrollView
-                  key={title}
-                  ref={scrollRef}
-                  scrollEnabled={scrollEnabled}
-                  refreshControl={refreshControl}
-                  style={[ui.sheetScroll, fullHeight && ui.fullSheetScroll]}
-                  keyboardShouldPersistTaps="handled"
-                  contentContainerStyle={[ui.sheetContent, compact && ui.sheetContentCompact, contentStyle]}
-                >
-                  {children}
-                </ScrollView>
+                onRefresh ? (
+                  <PullToRefresh refreshing={refreshing} onRefresh={onRefresh} enabled={scrollEnabled && !locked}>
+                    {({ onScroll, scrollProps }) => (
+                      <ScrollView
+                        key={title}
+                        ref={scrollRef}
+                        scrollEnabled={scrollEnabled}
+                        {...scrollProps}
+                        onScroll={onScroll}
+                        style={[ui.sheetScroll, fullHeight && ui.fullSheetScroll]}
+                        keyboardShouldPersistTaps="handled"
+                        contentContainerStyle={[ui.sheetContent, compact && ui.sheetContentCompact, contentStyle]}
+                      >
+                        {children}
+                      </ScrollView>
+                    )}
+                  </PullToRefresh>
+                ) : (
+                  <ScrollView
+                    key={title}
+                    ref={scrollRef}
+                    scrollEnabled={scrollEnabled}
+                    style={[ui.sheetScroll, fullHeight && ui.fullSheetScroll]}
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={[ui.sheetContent, compact && ui.sheetContentCompact, contentStyle]}
+                  >
+                    {children}
+                  </ScrollView>
+                )
               ) : (
                 <View style={fullHeight ? ui.fullSheetScroll : ui.sheetStatic}>{children}</View>
               );

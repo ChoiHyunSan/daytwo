@@ -2,7 +2,7 @@ import { Check, Pencil, Trash2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { DaylogEntry } from '../../shared/domain/model';
-import { Button, colors, createRefreshControl, fonts, IconButton, Notice, Sheet, ui } from '../../shared/ui/ui';
+import { Button, colors, fonts, IconButton, Notice, Sheet, ui } from '../../shared/ui/ui';
 import { symbolPalette, type PersonIndex, type PhotoComment, type SymbolColors } from './coupleJournal';
 import { DaylogFeedCard } from './DaylogFeedCard';
 
@@ -133,7 +133,8 @@ export function PhotoDetail({
         close={close}
         fullHeight
         plainHeader
-        refreshControl={onRefresh ? createRefreshControl(refreshing, onRefresh) : undefined}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
         contentStyle={styles.recordContent}
         locked={busy}
       >

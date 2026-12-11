@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { FlatList, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DaylogEntry } from '../../shared/domain/model';
 import { hapticLight } from '../../shared/ui/haptics';
-import { colors, createRefreshControl, touchTarget, ui, useLayout } from '../../shared/ui/ui';
+import { PullToRefresh } from '../../shared/ui/PullToRefresh';
+import { colors, touchTarget, ui, useLayout } from '../../shared/ui/ui';
 import { PhotoMedia } from './PhotoMedia';
 
 export function PhotoGallery({
@@ -73,6 +74,8 @@ export function PhotoGallery({
 
   return (
     <View style={ui.grow} {...tabSwipe.panHandlers}>
+      <PullToRefresh refreshing={refreshing} onRefresh={onRefresh} enabled={Boolean(onRefresh)}>
+        {({ onScroll, scrollProps }) => (
       <FlatList
         ref={listRef}
         key={`${columns}-${owner}-${tab}`}
@@ -81,7 +84,8 @@ export function PhotoGallery({
         numColumns={columns}
         columnWrapperStyle={styles.galleryRow}
         contentContainerStyle={styles.gallery}
-        refreshControl={onRefresh ? createRefreshControl(refreshing, onRefresh) : undefined}
+        {...scrollProps}
+        onScroll={onScroll}
         ListHeaderComponent={
           <>
             {dress ? (
@@ -152,6 +156,8 @@ export function PhotoGallery({
           );
         }}
       />
+        )}
+      </PullToRefresh>
     </View>
   );
 }
