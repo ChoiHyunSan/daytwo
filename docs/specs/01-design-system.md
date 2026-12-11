@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | **문서 ID** | `DS` |
-| **관련 코드** | `src/shared/ui/ui.tsx`, `src/features/couple-journal/MenuOption.tsx`, `src/features/couple-journal/coupleJournal.ts`, `App.tsx` |
+| **관련 코드** | `src/shared/ui/ui.tsx`, `src/features/couple-journal/shared/MenuOption.tsx`, `src/features/couple-journal/coupleJournal.ts`, `src/features/avatar/avatarBackgrounds.ts`, `App.tsx` |
 | **디자인 기준** | Figma `박기연의 팀 team library` v5 (`library-5.fig`), 라이트 테마 고정 |
 | **최종 갱신** | `2026-12-11` |
 
@@ -52,9 +52,10 @@
 | 5 | 라벤더 `#F6F3FF` | 퍼플 `#533B99` |
 | 6 | 살구 `#FFF4EE` | 레드 `#AA4141` |
 
-### `DS-04` 아바타 스테이지 배경 6종 (`avatarBackgrounds`)
+### `DS-04` 아바타 스테이지 배경 9종 (`avatarBackgrounds`)
 
-`우주 배경('space', 기본)` · `기본 배경('transparent')` · `분홍 배경('#FFF0F6')` · `보라 배경('#EFEBFF')` · `크림 배경('#FFF7DB')` · `초록 배경('#E6F6E8')`
+- **공식 일러스트 배경 4종** (`assets/design/backgrounds/`, `1024×526` 투명 PNG): `우주('space', 기본)` · `고양이('cat')` · `사과('apple')` · `바다('sea')`
+- **단색 · 투명 배경 5종**: `기본 배경('transparent')` · `분홍 배경('#FFF0F6')` · `보라 배경('#EFEBFF')` · `크림 배경('#FFF7DB')` · `초록 배경('#E6F6E8')`
 
 ---
 
@@ -90,4 +91,4 @@
 
 | 날짜 | 규칙 ID | 변경 요약 |
 | --- | --- | --- |
-| `2026-12-11` | `DS-01` ~ `DS-11` | v5 팔레트·팝오버 흰 배경 통일·Android `Sheet` 규칙 기준 초안 작성 |
+| `2026-12-11` | `DS-04` | 공식 아바타 일러스트 배경 4종(`우주`·`고양이`·`사과`·`바다`) + 단색 5종(총 9종) 반영 |

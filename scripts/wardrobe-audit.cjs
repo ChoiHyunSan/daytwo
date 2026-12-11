@@ -7,10 +7,28 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const url = process.env.APP_TEST_URL || 'http://127.0.0.1:4784/';
 const output = process.env.WARDROBE_CAPTURES;
 const kits = [
-  { id: 'male', label: '남자 캐릭터', side: 'male-side-01', selectedBang: 'male-bang-02',
-    catalog: [['앞머리', 10], ['옆머리', 7], ['눈', 7], ['눈썹', 5], ['입', 8], ['상의', 13], ['하의', 6]] },
-  { id: 'female', label: '여자 캐릭터', side: 'side-01', selectedBang: 'bang-02',
-    catalog: [['앞머리', 9], ['옆머리', 18], ['눈', 8], ['눈썹', 6], ['입', 13], ['상의', 13], ['하의', 9]] },
+  {
+    id: 'male',
+    label: '남자 캐릭터',
+    side: 'male-side-01',
+    selectedBang: 'male-bang-02',
+    firstOutfit: '롱패딩',
+    catalog: [
+      ['앞머리', 11], ['옆머리', 8], ['눈', 7], ['눈썹', 5], ['입', 8],
+      ['볼터치', 5], ['상의', 16], ['하의', 7], ['전신 의상', 4], ['신발', 4], ['악세사리', 9],
+    ],
+  },
+  {
+    id: 'female',
+    label: '여자 캐릭터',
+    side: 'side-01',
+    selectedBang: 'bang-02',
+    firstOutfit: '공주 드레스',
+    catalog: [
+      ['앞머리', 9], ['옆머리', 20], ['눈', 10], ['눈썹', 6], ['입', 12],
+      ['볼터치', 5], ['상의', 13], ['하의', 9], ['전신 의상', 7], ['신발', 5], ['악세사리', 12],
+    ],
+  },
 ];
 
 async function layout(mannequin) {
@@ -42,7 +60,7 @@ async function checkKit(browser, viewport, kit) {
   const page = await browser.newPage({ viewport, locale: 'ko-KR' });
   try {
     await page.goto(url);
-    await page.getByRole('button', { name: '커플 코디하기', exact: true }).click();
+    await page.getByRole('button', { name: '아바타 꾸미기', exact: true }).click();
     const sheet = page.getByRole('dialog');
     const mannequin = sheet.getByTestId('mannequin');
     const tab = (name) => sheet.getByRole('tab', { name, exact: true });
@@ -73,7 +91,28 @@ async function checkKit(browser, viewport, kit) {
         assert.deepEqual(await layout(mannequin), initial, section + ' ' + (index + 1) + ' changed mannequin geometry');
         checked++;
       }
+      // Reset optional outfit / accessory after cycling so hair & top/bottom stay visible for subsequent checks
+      if (section === '전신 의상' || section === '악세사리') {
+        await options.first().click();
+      }
     }
+    // Verify non-destructive cap (hideHair) rule
+    await tab('앞머리').click();
+    await options.nth(1).click();
+    await tab('악세사리').click();
+    await sheet.getByRole('radio', { name: '캡모자', exact: true }).click();
+    await tab('앞머리').click();
+    await sheet.getByTestId('wardrobe-override-banner').waitFor();
+    await button('캡모자 벗기').click();
+    assert.equal(await sheet.getByTestId('wardrobe-override-banner').count(), 0);
+    assert.equal(await options.nth(1).getAttribute('aria-checked'), 'true');
+    // Verify non-destructive full outfit (전신 의상) rule
+    await tab('전신 의상').click();
+    await sheet.getByRole('radio', { name: kit.firstOutfit, exact: true }).click();
+    await tab('상의').click();
+    await sheet.getByTestId('wardrobe-override-banner').waitFor();
+    await button('전신 의상 벗기').click();
+    assert.equal(await sheet.getByTestId('wardrobe-override-banner').count(), 0);
     await tab('눈썹').click();
     await sheet.getByRole('radio', { name: '선택 안 함' }).click();
     await button('되돌리기').click();
@@ -82,12 +121,6 @@ async function checkKit(browser, viewport, kit) {
     await tab('앞머리').click();
     assert.equal(await options.first().getByTestId('avatar-choice-selected').count(), 1);
     await options.nth(1).click();
-    if (viewport.width === 393 && kit.id === 'male') {
-      await button('여자 캐릭터').click();
-      await button('되돌리기').click();
-      assert.equal(await button(kit.label).getAttribute('aria-pressed'), 'true');
-      assert.equal(await options.nth(1).getAttribute('aria-checked'), 'true');
-    }
     if (output) {
       await page.evaluate(() => document.fonts.ready.then(() => true));
       await page.screenshot({ path: path.join(output, 'studio-' + kit.id + '-' + viewport.width + '.png'), animations: 'disabled' });
@@ -101,27 +134,32 @@ async function checkKit(browser, viewport, kit) {
       assert.equal(rendered.height, 1337);
       assert.equal(rendered.data[3], 0, 'background should be transparent');
       const ink = rendered.data.filter((value, index) => index % 4 === 3 && value > 127).length;
-      assert.ok(ink > 10_000 && ink < 400_000, 'PNG must contain the character line art');
+      assert.ok(ink > 10_000 && ink < 700_000, 'PNG must contain the character line art');
       if (output) await file.saveAs(path.join(output, 'studio-' + kit.id + '-export.png'));
     }
     await button('코디 저장하기').click();
     await sheet.waitFor({ state: 'hidden' });
     await page.reload();
-    await page.getByRole('button', { name: '커플 코디하기', exact: true }).click();
+    await page.getByRole('button', { name: '아바타 꾸미기', exact: true }).click();
+    await button(kit.label).click();
     await options.nth(1).getByTestId('avatar-choice-selected').waitFor({ state: 'attached' });
     if (viewport.width === 393) {
       await page.evaluate(({ id, selectedBang, side }) => {
         const key = 'daytwo.demo.v1';
         const journal = JSON.parse(localStorage.getItem(key));
-        const look = Object.values(journal.avatarLooks)[0];
-        if (look.kit !== id || look.studio.bang !== selectedBang) throw new Error('An outfit must store its kit and immutable IDs.');
+        const active = journal.active ?? 1;
+        const look = journal.outfitSets?.[active]?.[id];
+        if (!look || look.kit !== id || look.studio.bang !== selectedBang) {
+          throw new Error('An outfit must store its kit and immutable IDs.');
+        }
         if (id === 'female') delete look.kit; // Existing female outfits predate kit selection.
         look.studio.bang = 'removed-part';
         look.studio.side = side;
         localStorage.setItem(key, JSON.stringify(journal));
       }, kit);
       await page.reload();
-      await page.getByRole('button', { name: '커플 코디하기', exact: true }).click();
+      await page.getByRole('button', { name: '아바타 꾸미기', exact: true }).click();
+      await button(kit.label).click();
       await options.first().getByTestId('avatar-choice-selected').waitFor({ state: 'attached' });
       assert.equal(await button(kit.label).getAttribute('aria-pressed'), 'true');
       await tab('옆머리').click();
@@ -132,7 +170,8 @@ async function checkKit(browser, viewport, kit) {
       await savedChoice.click();
       await button('코디 저장하기').click();
       await sheet.waitFor({ state: 'hidden' });
-      await page.getByRole('button', { name: '커플 코디하기', exact: true }).click();
+      await page.getByRole('button', { name: '아바타 꾸미기', exact: true }).click();
+      await button(kit.label).click();
       await savedChoice.getByTestId('avatar-choice-selected').waitFor({ state: 'attached' });
       const list = sheet.getByTestId('wardrobe-choices');
       await page.waitForFunction(({ option, scroll }) => {

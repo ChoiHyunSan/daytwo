@@ -1,14 +1,25 @@
-import { Check, Download, RotateCcw, Sparkles, Undo2, X } from 'lucide-react-native';
+import { Check, Download, RotateCcw, Undo2, X } from 'lucide-react-native';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type Svg from 'react-native-svg';
 import type { AvatarKit, AvatarLook, StudioAvatarLook } from '../../shared/domain/model';
+import { avatarBackgrounds, illustratedBackgrounds, isIllustratedBackground } from './avatarBackgrounds';
 import { saveAvatarPng } from './avatarPng';
 import {
-  StudioAvatar, resolveStudioLook, studioDefault, studioHeight, studioKit, studioParts, studioSections, studioWidth, type StudioSection,
+  StudioAvatar,
+  isHairHiddenByAccessory,
+  isOutfitActive,
+  optionalStudioSections,
+  resolveStudioLook,
+  studioDefault,
+  studioHeight,
+  studioKit,
+  studioParts,
+  studioSections,
+  studioWidth,
+  type StudioSection,
 } from './avatarStudio';
 import { Button, colors, fonts, Notice, Sheet, touchTarget, ui, useLayout } from '../../shared/ui/ui';
-import { spaceBackgroundAsset } from '../couple-journal/CouplePair';
 
 export type CoupleOutfitDraft = {
   male: StudioAvatarLook;
@@ -38,17 +49,14 @@ function initialDraft(saved?: { male?: AvatarLook; female?: AvatarLook }): Draft
 }
 
 function sameLook(left: StudioAvatarLook, right: StudioAvatarLook) {
-  return studioKit(left) === studioKit(right) && studioSections.every(([key]) => left.studio[key] === right.studio[key]);
+  return (
+    studioKit(left) === studioKit(right) &&
+    studioSections.every(([key]) => (left.studio[key] ?? null) === (right.studio[key] ?? null))
+  );
 }
 
-const avatarBackgrounds = [
-  ['우주 배경', 'space'],
-  ['기본 배경', 'transparent'],
-  ['분홍 배경', '#FFF0F6'],
-  ['보라 배경', '#EFEBFF'],
-  ['크림 배경', '#FFF7DB'],
-  ['초록 배경', '#E6F6E8'],
-] as const;
+const illustratedBgOptions = avatarBackgrounds.filter((bg) => bg.kind === 'image');
+const solidBgOptions = avatarBackgrounds.filter((bg) => bg.kind === 'solid');
 
 export function AvatarDressing({
   name,
@@ -88,16 +96,21 @@ export function AvatarDressing({
   const activeLook = draft[side];
   const kit = side;
   const listKey = `${kit}:${group}:${draft.listRevision}`;
-  if (openingOption.current?.key !== listKey) openingOption.current = { key: listKey, id: activeLook.studio[group] };
+  const currentPartId = activeLook.studio[group] ?? null;
+  if (openingOption.current?.key !== listKey) openingOption.current = { key: listKey, id: currentPartId };
   const initialOption = openingOption.current;
   const options = studioParts(activeLook)[group];
-  const wrapCategories = !columns && !limitedHeight && width - 40 < touchTarget * studioSections.length;
+  const isOptionalGroup = optionalStudioSections.has(group);
+  const hairHidden = isHairHiddenByAccessory(activeLook);
+  const outfitActive = isOutfitActive(activeLook);
+  const showHairHiddenBanner = (group === 'bang' || group === 'side') && hairHidden;
+  const showOutfitActiveBanner = (group === 'top' || group === 'bottom') && outfitActive;
   const baseline = resolveSet(outfitSet);
   const lookDirty =
     !sameLook(draft.male, baseline.male) ||
     !sameLook(draft.female, baseline.female) ||
     draftBackground !== (outfitSet?.background ?? 'space');
-  const choices = group === 'brow' ? [{ id: null, label: '선택 안 함', thumb: undefined }, ...options] : options;
+  const choices = isOptionalGroup ? [{ id: null, label: '선택 안 함', thumb: undefined }, ...options] : options;
 
   function showOpeningOption(option: OpeningOption | undefined) {
     if (!option || option.positioned || !option.listHeight || !option.contentHeight || !option.frame) return;
@@ -117,7 +130,14 @@ export function AvatarDressing({
   }
 
   function selectPart(part: string | null) {
-    edit((look) => ({ ...look, studio: { ...look.studio, [group]: part } }));
+    edit((look) => {
+      const nextValue = isOptionalGroup && part !== null && look.studio[group] === part ? null : part;
+      return { ...look, studio: { ...look.studio, [group]: nextValue } };
+    });
+  }
+
+  function clearSection(section: StudioSection) {
+    edit((look) => ({ ...look, studio: { ...look.studio, [section]: null } }));
   }
 
   function moveChoice(event: KeyboardEvent<HTMLElement>, index: number) {
@@ -196,7 +216,7 @@ export function AvatarDressing({
       accessibilityState={{ selected: group === key }}
       aria-selected={group === key}
       onPress={() => setGroup(key)}
-      style={[styles.section, wrapCategories && styles.wrappedSection, group === key && styles.activeSection]}
+      style={[styles.section, group === key && styles.activeSection]}
     >
       <Text numberOfLines={1} style={[styles.sectionLabel, group === key && styles.activeSectionLabel]}>
         {label}
@@ -267,16 +287,16 @@ export function AvatarDressing({
               </Pressable>
             ))}
           </View>
-          {mode === 'background' && draftBackground === 'space' ? (
-            <View style={[styles.spaceStagePreview, { width: Math.min(width - 40, 360), aspectRatio: 1024 / 535 }]}>
-              <Image source={spaceBackgroundAsset} resizeMode="contain" style={styles.spacePreviewBg} />
+          {mode === 'background' && isIllustratedBackground(draftBackground) ? (
+            <View style={[styles.spaceStagePreview, { width: Math.min(width - 40, 360), aspectRatio: 1024 / 526 }]}>
+              <Image source={illustratedBackgrounds[draftBackground]} resizeMode="contain" style={styles.spacePreviewBg} />
               <View style={styles.spaceStagePair}>
                 {(['male', 'female'] as const).map((target) => (
                   <View
                     key={target}
                     style={{ width: '25.5%', aspectRatio: studioWidth / studioHeight }}
                   >
-                    <StudioAvatar look={draft[target]} opaqueBackdrop />
+                    <StudioAvatar look={draft[target]} />
                   </View>
                 ))}
               </View>
@@ -286,7 +306,7 @@ export function AvatarDressing({
               style={[
                 styles.figures,
                 !columns && styles.referenceFigures,
-                mode === 'background' && draftBackground !== 'space' && { backgroundColor: draftBackground },
+                mode === 'background' && !isIllustratedBackground(draftBackground) && { backgroundColor: draftBackground },
               ]}
             >
               {(['male', 'female'] as const).map((target) => {
@@ -322,51 +342,104 @@ export function AvatarDressing({
         </View>
 
         {mode === 'background' ? (
-          <View style={styles.backgroundOptions}>
-            {avatarBackgrounds.map(([label, value]) => (
-              <Pressable
-                key={value}
-                accessibilityRole="radio"
-                accessibilityLabel={label}
-                accessibilityState={{ checked: draftBackground === value }}
-                aria-checked={draftBackground === value}
-                onPress={() => setDraftBackground(value)}
-                style={styles.backgroundTarget}
-              >
-                <View
-                  style={[
-                    styles.backgroundSwatch,
-                    { backgroundColor: value === 'space' ? colors.white : value },
-                    draftBackground === value && styles.selected,
-                  ]}
+          <ScrollView style={styles.optionList} contentContainerStyle={styles.backgroundPanel}>
+            <Text style={styles.backgroundGroupTitle}>일러스트 배경</Text>
+            <View accessibilityRole="radiogroup" style={styles.illustratedGrid}>
+              {illustratedBgOptions.map(({ label, value }) => {
+                const selected = draftBackground === value;
+                return (
+                  <Pressable
+                    key={value}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`${label} 배경`}
+                    accessibilityState={{ checked: selected }}
+                    aria-checked={selected}
+                    onPress={() => setDraftBackground(value)}
+                    style={({ pressed }) => [
+                      styles.illustratedCard,
+                      selected && styles.selected,
+                      pressed && ui.pressed,
+                    ]}
+                  >
+                    <View style={styles.illustratedThumbWrap}>
+                      <Image
+                        accessible={false}
+                        source={illustratedBackgrounds[value]}
+                        resizeMode="contain"
+                        style={styles.illustratedThumb}
+                      />
+                    </View>
+                    <Text numberOfLines={1} style={[styles.choiceLabel, selected && styles.activeSectionLabel]}>
+                      {label}
+                    </Text>
+                    {selected && (
+                      <View style={styles.check}>
+                        <Check color={colors.white} size={12} />
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.backgroundGroupTitle}>단색 배경</Text>
+            <View accessibilityRole="radiogroup" style={styles.backgroundOptions}>
+              {solidBgOptions.map(({ label, value }) => (
+                <Pressable
+                  key={value}
+                  accessibilityRole="radio"
+                  accessibilityLabel={label}
+                  accessibilityState={{ checked: draftBackground === value }}
+                  aria-checked={draftBackground === value}
+                  onPress={() => setDraftBackground(value)}
+                  style={styles.backgroundTarget}
                 >
-                  {draftBackground === value ? (
-                    <Check size={17} color={colors.primary} />
-                  ) : value === 'space' ? (
-                    <Sparkles size={15} color={colors.subInk} />
-                  ) : null}
-                </View>
-              </Pressable>
-            ))}
-          </View>
+                  <View
+                    style={[
+                      styles.backgroundSwatch,
+                      { backgroundColor: value === 'transparent' ? colors.white : value },
+                      draftBackground === value && styles.selected,
+                    ]}
+                  >
+                    {draftBackground === value ? (
+                      <Check size={17} color={colors.primary} />
+                    ) : value === 'transparent' ? (
+                      <X size={14} color={colors.muted} />
+                    ) : null}
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </ScrollView>
         ) : (
           <View style={styles.options}>
-            {wrapCategories ? (
-              <View accessibilityRole="tablist" style={[styles.sections, styles.sectionsWrap]}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.sectionScroll}
+              contentContainerStyle={styles.sectionScrollContent}
+            >
+              <View accessibilityRole="tablist" style={styles.sections}>
                 {categoryTabs}
               </View>
-            ) : (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={limitedHeight}
-                persistentScrollbar={limitedHeight}
-                style={styles.sectionScroll}
-                contentContainerStyle={styles.sectionScrollContent}
-              >
-                <View accessibilityRole="tablist" style={styles.sections}>
-                  {categoryTabs}
-                </View>
-              </ScrollView>
+            </ScrollView>
+            {(showHairHiddenBanner || showOutfitActiveBanner) && (
+              <View style={styles.overrideBanner} testID="wardrobe-override-banner">
+                <Text numberOfLines={2} style={styles.overrideBannerText}>
+                  {showHairHiddenBanner
+                    ? '캡모자 착용 중이라 머리가 가려져 있어요'
+                    : '전신 의상 착용 중이라 상·하의가 가려져 있어요'}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={showHairHiddenBanner ? '캡모자 벗기' : '전신 의상 벗기'}
+                  onPress={() => clearSection(showHairHiddenBanner ? 'accessory' : 'outfit')}
+                  style={({ pressed }) => [styles.overrideBannerAction, pressed && ui.pressed]}
+                >
+                  <Text style={styles.overrideBannerActionText}>
+                    {showHairHiddenBanner ? '캡모자 벗기' : '전신 의상 벗기'}
+                  </Text>
+                </Pressable>
+              </View>
             )}
             <ScrollView
               key={listKey}
@@ -388,7 +461,7 @@ export function AvatarDressing({
             >
               <View accessibilityRole="radiogroup" style={[styles.tiles, !columns && !largeChoices && styles.referenceTiles]}>
                 {choices.map((option, index) => {
-                  const active = activeLook.studio[group] === option.id;
+                  const active = (activeLook.studio[group] ?? null) === option.id;
                   return (
                     <Pressable
                       key={option.id ?? 'none'}
@@ -448,12 +521,48 @@ const styles = StyleSheet.create({
   previewTabs: { flexDirection: 'row', backgroundColor: colors.pressed, borderRadius: 24, padding: 3, marginVertical: 4, alignSelf: 'stretch' },
   previewTab: { flex: 1, minHeight: 40, borderRadius: 21, justifyContent: 'center', alignItems: 'center' },
   previewTabSelected: { backgroundColor: colors.white },
-  backgroundOptions: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingVertical: 18 },
+  backgroundPanel: { paddingVertical: 10, gap: 10 },
+  backgroundGroupTitle: { fontFamily: fonts.strong, fontSize: 12, color: colors.subInk, paddingHorizontal: 2 },
+  illustratedGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  illustratedCard: {
+    width: '48%',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+    padding: 6,
+    alignItems: 'center',
+    gap: 4,
+  },
+  illustratedThumbWrap: { width: '100%', aspectRatio: 1024 / 526, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.white },
+  illustratedThumb: { width: '100%', height: '100%' },
+  backgroundOptions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', gap: 8, paddingVertical: 2 },
   backgroundTarget: { width: touchTarget, height: touchTarget, justifyContent: 'center', alignItems: 'center' },
   backgroundSwatch: {
     width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: colors.line,
     justifyContent: 'center', alignItems: 'center',
   },
+  overrideBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: colors.header,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginTop: 6,
+  },
+  overrideBannerText: { flex: 1, fontFamily: fonts.body, fontSize: 12, color: colors.subInk },
+  overrideBannerAction: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  overrideBannerActionText: { fontFamily: fonts.strong, fontSize: 11.5, color: colors.primary },
   columns: { flexDirection: 'row' },
   preview: { backgroundColor: colors.white, padding: 4, justifyContent: 'center', alignItems: 'center' },
   previewColumn: { width: '39%', marginBottom: 6 },
@@ -480,11 +589,9 @@ const styles = StyleSheet.create({
   sectionScrollContent: { flexGrow: 1 },
   sections: { flexGrow: 1, flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line },
   section: {
-    flexGrow: 1, minWidth: touchTarget, minHeight: touchTarget, paddingHorizontal: 6,
+    flexShrink: 0, minWidth: touchTarget, minHeight: touchTarget, paddingHorizontal: 10,
     justifyContent: 'center', alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent',
   },
-  sectionsWrap: { flexGrow: 0, flexShrink: 0, minHeight: touchTarget * 2, flexWrap: 'wrap' },
-  wrappedSection: { flexBasis: '25%' },
   activeSection: { borderBottomColor: colors.primary },
   sectionLabel: { color: colors.muted, fontFamily: fonts.body, fontSize: 13 },
   activeSectionLabel: { color: colors.primary, fontFamily: fonts.strong },

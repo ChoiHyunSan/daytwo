@@ -3,8 +3,8 @@
 | 항목 | 내용 |
 | --- | --- |
 | **문서 ID** | `AVT` |
-| **관련 코드** | `src/features/avatar/AvatarDressing.tsx`, `src/features/avatar/avatarStudio.tsx`, `src/features/avatar/avatarPng.ts`, `src/features/couple-journal/CouplePair.tsx` |
-| **자산 경로** | `assets/wardrobe/` (여성), `assets/wardrobe/male/` (남성), `assets/design/pink-home/space-bg.png` |
+| **관련 코드** | `src/features/avatar/AvatarDressing.tsx`, `src/features/avatar/avatarStudio.tsx`, `src/features/avatar/avatarBackgrounds.ts`, `src/features/avatar/avatarPng.ts`, `src/features/couple-journal/home/CouplePair.tsx` |
+| **자산 경로** | `assets/wardrobe/` (여성), `assets/wardrobe/male/` (남성), `assets/design/backgrounds/` (`space`·`cat`·`apple`·`sea`) |
 | **디자인 기준** | Figma v5 아바타·배경 꾸미기 / [01-design-system.md](01-design-system.md#ds-04) |
 | **최종 갱신** | `2026-12-11` |
 
@@ -22,11 +22,11 @@
 | ID | 영역 | 규칙 | 비고 / 제약 |
 | --- | --- | --- | --- |
 | `AVT-01` | 독립 커플 코디 세트 | 사용자 `0`과 `1`은 각자 독립된 `CoupleOutfitSet({ male, female, background })`를 보유한다. 내 코디를 바꿔도 파트너의 코디 세트는 덮어쓰지 않는다. | 데이로그 파트너 보기 시 파트너가 만든 코디 세트가 그대로 표시됨. |
-| `AVT-02` | `아바타` / `배경` 2탭 미리보기 | **`아바타` 탭**: 우주/UFO 배경 없이 깔끔한 미리보기 위에서 남/여 전환 및 7개 파츠 편집. **`배경` 탭**: 실제 커플 스테이지(남녀 동시 표시) 위에서 6종 배경 선택. | 배경 6종: [01-design-system.md](01-design-system.md#ds-04). |
-| `AVT-03` | 7개 파츠 카테고리 · 자산 수량 | `앞머리(bang)` · `옆머리(side)` · `눈(eye)` · `눈썹(brow, '선택 안 함' 포함)` · `입(mouth)` · `상의(top)` · `하의(bottom)`. | **여성**: 9/18/8/5/13/13/9 + 얼굴 2 (총 75파츠). **남성**: 10/7/7/4/8/13/6 + 얼굴 1 (총 55파츠). |
-| `AVT-04` | 1080×1337 SVG+PNG 합성 · 마스킹 | `StudioAvatar`가 `catalog.generated.json`의 타일 좌표·알파 컷아웃 마스크(`Cutout`)를 사용해 합성. 우주 배경(`showSpaceBg`) 위에서는 `opaqueBackdrop={true}`로 내부 흰 실루엣을 채워 행성 지평선이 캐릭터 선화 사이로 비치지 않게 처리. | 기본 미코디 상태에서는 투명 RGBA PNG(`avatar-male.png`, `avatar-female.png`) 사용. |
+| `AVT-02` | `아바타` / `배경` 2탭 미리보기 | **`아바타` 탭**: 배경 없이 깔끔한 미리보기 위에서 남/여 전환 및 11개 파츠 편집. **`배경` 탭**: 실제 커플 스테이지(남녀 동시 표시, `1024:526`) 위에서 공식 일러스트 배경 4종(`우주`·`고양이`·`사과`·`바다`) 및 단색 5종 선택. | 배경 9종: [01-design-system.md](01-design-system.md#ds-04). |
+| `AVT-03` | 11개 파츠 카테고리 · 자산 수량 | 필수 6종: `앞머리(bang)` · `옆머리(side)` · `눈(eye)` · `입(mouth)` · `상의(top)` · `하의(bottom)`. 선택 5종(`선택 안 함` 포함, 재탭 시 해제): `눈썹(brow)` · `볼터치(blush)` · `전신 의상(outfit)` · `신발(shoe)` · `악세사리(accessory)`. | **여성**: 9/20/10/5/12/4/13/9/6/4/11 + 몸통 1 + 얼굴 2 (총 103파츠). **남성**: 11/8/7/4/8/4/16/7/3/3/8 + 몸통 1 + 얼굴 1 (총 79파츠). |
+| `AVT-04` | 레이어 순서 · 자동 얼굴 연동 · 비파괴 조건 규칙 | **합성 순서(아래→위, 남/여 동일)**: `옆머리 → 몸통 → 신발 → 하의 → (상의 또는 전신 의상) → 얼굴 → 앞머리 → 볼터치 → 입 → 눈썹 → 눈 → 악세사리`. **여성 얼굴 자동 연동**: `옆머리 1` (`side-01~07`) → `face-01`, `옆머리 2` (`side-08~20`) → `face-02` (얼굴형 독립 카테고리 없음). **캡모자(`hideHair: true`)**: 착용 시 `앞머리`·`옆머리`를 시각적으로만 숨기며 선택값은 유지(해제 시 자동 복원). **전신 의상(`outfit`)**: 착용 시 `상의`·`하의`를 시각적으로만 숨기며 선택값은 유지(해제 시 자동 복원). | 신규 공식 PNG(`1080×1337`)는 흰 내부 채움이 포함된 그레이스케일+알파 자산으로 별도 마스크/백드롭 없이 배경 위 자연 합성. 가려진 카테고리 탭 시 원탭 해제 배너 제공. |
 | `AVT-05` | 편집 편의 도구 | Undo(최대 30단계 `past`), 기본값 초기화, PNG 내보내기(`saveAvatarPng`), 웹 키보드 방향키 탐색 지원. | 열기 시 선택된 파츠 위치로 옵션 목록 자동 스크롤. |
-| `AVT-06` | 자산 무결성 자동 검증 | `npm run assets:wardrobe`로 카탈로그 생성, `npm run assets:wardrobe:check`로 CI 및 로컬 무결성 검증. | 신규 파츠 추가 시 반드시 카탈로그 재생성 필요. |
+| `AVT-06` | 자산 무결성 · 고아 파일 자동 검증 | `npm run assets:wardrobe`로 그레이스케일+알파 최적화 카탈로그(`catalog.generated.json`) 생성, `npm run assets:wardrobe:check`로 CI 및 로컬 무결성·미등록 고아 파일/폴더 검증. | 신규 파츠 추가·교체 시 반드시 카탈로그 재생성 및 `--check` 통과 필요. |
 
 ---
 
@@ -58,3 +58,4 @@
 | 날짜 | 규칙 ID | 변경 요약 |
 | --- | --- | --- |
 | `2026-12-11` | `AVT-01` ~ `AVT-06` | v5 투명 우주 배경(`space-bg.png`), `opaqueBackdrop` 마스킹, `아바타`/`배경` 미리보기 분리 포함 초안 작성 |
+| `2026-12-11` | `AVT-02` ~ `AVT-06` | 공식 `DAY TWO 아바타 꾸미기` 리소스·규약 전면 반영(11개 카테고리 182파츠, 12단 레이어 순서, 여성 옆머리→얼굴 자동 연동, 캡모자·전신 의상 비파괴 숨김/복원, 일러스트 배경 4종, 고아 파일 검사) |

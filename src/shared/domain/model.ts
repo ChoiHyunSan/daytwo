@@ -21,8 +21,12 @@ export type StudioAvatarLook = {
     eye: string;
     brow: string | null;
     mouth: string;
+    blush?: string | null;
     top: string;
     bottom: string;
+    outfit?: string | null;
+    shoe?: string | null;
+    accessory?: string | null;
   };
 };
 export type AvatarLook = StudioAvatarLook;
