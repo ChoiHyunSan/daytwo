@@ -4,6 +4,7 @@ import {
   AccessibilityInfo, Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Switch,
   Text, TextInput, View, useWindowDimensions, type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PullToRefresh } from './PullToRefresh';
 
@@ -204,6 +205,7 @@ export function Sheet({
 
   return (
     <Modal supportedOrientations={['portrait', 'portrait-upside-down', 'landscape-left', 'landscape-right']} animationType={modalAnimation} transparent visible onRequestClose={requestClose}>
+      <GestureHandlerRootView style={ui.grow}>
       <SafeAreaView style={[ui.backdrop, fullHeight && ui.opaqueBackdrop, Platform.OS === 'ios' && { paddingTop: top }]}
         edges={Platform.OS === 'ios' ? ['left', 'right'] : ['top', 'left', 'right']}>
         <Pressable accessible={false} importantForAccessibility="no" disabled={locked} testID="sheet-backdrop"
@@ -290,6 +292,7 @@ export function Sheet({
           </View>
         </View>}
       </SafeAreaView>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

@@ -1,22 +1,22 @@
 import { RefreshCw } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
   Easing,
-  PanResponder,
   Platform,
   StyleSheet,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { hapticSelection } from './haptics';
 
 const primaryColor = '#B32859';
 const dragDeadZone = 10;
-const triggerThreshold = 60;
+const triggerThreshold = 58;
 const holdHeight = 56;
 const maxPull = 112;
 
@@ -50,7 +50,7 @@ export function PullToRefresh({
   refreshing: boolean;
   onRefresh?: () => void;
   enabled?: boolean;
-  children: (props: PullToRefreshRenderProps) => ReactNode;
+  children: (props: PullToRefreshRenderProps) => ReactElement;
 }) {
   const [reduced, setReduced] = useState(() =>
     Platform.OS === 'web' && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
@@ -60,13 +60,38 @@ export function PullToRefresh({
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
     return () => sub?.remove();
   }, []);
+
   const pullY = useRef(new Animated.Value(0)).current;
+  const rootRef = useRef<View>(null);
   const scrollOffsetY = useRef(0);
+  const pullingRef = useRef(false);
+  const lastPullEndRef = useRef(0);
   const thresholdCrossed = useRef(false);
+  const lastDyRef = useRef(0);
   const [pulling, setPulling] = useState(false);
 
-  const stateRef = useRef({ enabled: enabled && Boolean(onRefresh), refreshing, onRefresh, reduced });
-  stateRef.current = { enabled: enabled && Boolean(onRefresh), refreshing, onRefresh, reduced };
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = rootRef.current as unknown as HTMLElement | null;
+    if (!node?.addEventListener) return;
+    const blockClick = (event: MouseEvent) => {
+      if (pullingRef.current || Date.now() - lastPullEndRef.current < 250) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    node.addEventListener('click', blockClick, true);
+    return () => node.removeEventListener('click', blockClick, true);
+  }, []);
+
+  function releasePull() {
+    lastPullEndRef.current = Date.now();
+    setPulling(false);
+  }
+
+  const isActive = enabled && Boolean(onRefresh);
+  const stateRef = useRef({ enabled: isActive, refreshing, onRefresh, reduced });
+  stateRef.current = { enabled: isActive, refreshing, onRefresh, reduced };
 
   useEffect(() => {
     if (refreshing) {
@@ -94,28 +119,39 @@ export function PullToRefresh({
     }
   }, [refreshing, reduced, pullY]);
 
+  const nativeScroll = useMemo(() => Gesture.Native(), []);
+
   const pan = useMemo(
     () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, { dx, dy, numberActiveTouches }) => {
+      Gesture.Pan()
+        .runOnJS(true)
+        .enabled(isActive)
+        .activeOffsetY(dragDeadZone)
+        .failOffsetY(-6)
+        .failOffsetX([-14, 14])
+        .simultaneousWithExternalGesture(nativeScroll)
+        .onStart(() => {
           const { enabled: active, refreshing: busy } = stateRef.current;
-          return (
-            active &&
-            !busy &&
-            numberActiveTouches === 1 &&
-            scrollOffsetY.current <= 1 &&
-            dy > 10 &&
-            dy > Math.abs(dx) * 1.5
-          );
-        },
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: () => {
+          if (!active || busy || scrollOffsetY.current > 1) {
+            pullingRef.current = false;
+            return;
+          }
           pullY.stopAnimation();
+          pullingRef.current = true;
           thresholdCrossed.current = false;
+          lastDyRef.current = 0;
           setPulling(true);
-        },
-        onPanResponderMove: (_, { dy }) => {
-          const next = rubberBand(dy);
+        })
+        .onUpdate((event) => {
+          if (!pullingRef.current) return;
+          if (scrollOffsetY.current > 2) {
+            pullingRef.current = false;
+            releasePull();
+            pullY.setValue(0);
+            return;
+          }
+          lastDyRef.current = event.translationY;
+          const next = rubberBand(event.translationY);
           pullY.setValue(next);
           if (next >= triggerThreshold && !thresholdCrossed.current) {
             thresholdCrossed.current = true;
@@ -123,10 +159,12 @@ export function PullToRefresh({
           } else if (next < triggerThreshold && thresholdCrossed.current) {
             thresholdCrossed.current = false;
           }
-        },
-        onPanResponderRelease: (_, { dy }) => {
-          setPulling(false);
-          const next = rubberBand(dy);
+        })
+        .onEnd((event) => {
+          if (!pullingRef.current) return;
+          pullingRef.current = false;
+          releasePull();
+          const next = rubberBand(Math.max(event.translationY, lastDyRef.current));
           const { onRefresh: trigger, reduced: reduceMotion } = stateRef.current;
           if (next >= triggerThreshold && trigger) {
             if (reduceMotion) {
@@ -134,8 +172,8 @@ export function PullToRefresh({
             } else {
               Animated.spring(pullY, {
                 toValue: holdHeight,
-                tension: 95,
-                friction: 13,
+                speed: 18,
+                bounciness: 2,
                 useNativeDriver: true,
               }).start();
             }
@@ -152,10 +190,12 @@ export function PullToRefresh({
               useNativeDriver: true,
             }).start();
           }
-        },
-        onPanResponderTerminate: () => {
-          setPulling(false);
+        })
+        .onFinalize(() => {
+          if (!pullingRef.current) return;
+          pullingRef.current = false;
           thresholdCrossed.current = false;
+          releasePull();
           if (stateRef.current.reduced) {
             pullY.setValue(0);
           } else {
@@ -166,9 +206,8 @@ export function PullToRefresh({
               useNativeDriver: true,
             }).start();
           }
-        },
-      }),
-    [pullY],
+        }),
+    [isActive, nativeScroll, pullY],
   );
 
   const handleScroll = useMemo(
@@ -202,35 +241,39 @@ export function PullToRefresh({
   const showIndicator = pulling || refreshing;
 
   return (
-    <View style={styles.root} {...pan.panHandlers}>
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.indicatorWrap,
-          {
-            opacity: loaderOpacity,
-            transform: [{ translateY: loaderTranslateY }, { scale: loaderScale }],
-          },
-        ]}
-      >
-        <View style={styles.indicatorBadge}>
-          {refreshing ? (
-            <ActivityIndicator size="small" color={primaryColor} />
-          ) : showIndicator ? (
-            <Animated.View style={{ transform: [{ rotate: iconRotate }] }}>
-              <RefreshCw size={16} color={primaryColor} strokeWidth={2.2} />
-            </Animated.View>
-          ) : null}
-        </View>
-      </Animated.View>
+    <GestureDetector gesture={pan}>
+      <View ref={rootRef} style={styles.root}>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.indicatorWrap,
+            {
+              opacity: loaderOpacity,
+              transform: [{ translateY: loaderTranslateY }, { scale: loaderScale }],
+            },
+          ]}
+        >
+          <View style={styles.indicatorBadge}>
+            {refreshing ? (
+              <ActivityIndicator size="small" color={primaryColor} />
+            ) : showIndicator ? (
+              <Animated.View style={{ transform: [{ rotate: iconRotate }] }}>
+                <RefreshCw size={16} color={primaryColor} strokeWidth={2.2} />
+              </Animated.View>
+            ) : null}
+          </View>
+        </Animated.View>
 
-      <Animated.View
-        pointerEvents={pulling ? 'none' : 'auto'}
-        style={[styles.content, { transform: [{ translateY: pullY }] }]}
-      >
-        {children({ onScroll: handleScroll, scrollProps: staticScrollProps })}
-      </Animated.View>
-    </View>
+        <Animated.View
+          pointerEvents={pulling ? 'none' : 'auto'}
+          style={[styles.content, { transform: [{ translateY: pullY }] }]}
+        >
+          <GestureDetector gesture={nativeScroll}>
+            {children({ onScroll: handleScroll, scrollProps: staticScrollProps })}
+          </GestureDetector>
+        </Animated.View>
+      </View>
+    </GestureDetector>
   );
 }
 

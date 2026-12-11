@@ -1,6 +1,7 @@
 import { Copy, Plus, UserRound, UsersRound } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
-import { FlatList, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import type { DaylogEntry } from '../../shared/domain/model';
 import { hapticLight } from '../../shared/ui/haptics';
 import { PullToRefresh } from '../../shared/ui/PullToRefresh';
@@ -44,21 +45,21 @@ export function PhotoGallery({
 
   const tabSwipe = useMemo(
     () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, { dx, dy, numberActiveTouches }) =>
-          numberActiveTouches === 1 && Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.4,
-        onPanResponderRelease: (_, { dx, dy }) => {
-          if (Math.abs(dx) < 42 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX([-16, 16])
+        .failOffsetY([-12, 12])
+        .onEnd((event) => {
+          if (Math.abs(event.translationX) < 42 && Math.abs(event.velocityX) < 400) return;
           const { tab: currentTab, setTab: changeTab } = tabState.current;
-          if (dx < 0 && currentTab === 'single') {
+          if (event.translationX < 0 && currentTab === 'single') {
             hapticLight();
             changeTab('together');
-          } else if (dx > 0 && currentTab === 'together') {
+          } else if (event.translationX > 0 && currentTab === 'together') {
             hapticLight();
             changeTab('single');
           }
-        },
-      }),
+        }),
     [],
   );
 
@@ -73,7 +74,8 @@ export function PhotoGallery({
   const gridData: (DaylogEntry | null)[] = showAddTile ? [...records, null] : records;
 
   return (
-    <View style={ui.grow} {...tabSwipe.panHandlers}>
+    <GestureDetector gesture={tabSwipe}>
+      <View style={ui.grow}>
       <PullToRefresh refreshing={refreshing} onRefresh={onRefresh} enabled={Boolean(onRefresh)}>
         {({ onScroll, scrollProps }) => (
       <FlatList
@@ -158,7 +160,8 @@ export function PhotoGallery({
       />
         )}
       </PullToRefresh>
-    </View>
+      </View>
+    </GestureDetector>
   );
 }
 
