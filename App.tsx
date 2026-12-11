@@ -1,6 +1,6 @@
 import { useFonts } from 'expo-font';
 import { ArrowLeft, Calendar, CircleUserRound, Home, Image as ImageIcon, List, Search, Settings } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -34,7 +34,7 @@ function AppContent() {
   const { columns, height, width } = useLayout();
   const insets = useSafeAreaInsets();
   const lowLandscape = columns && height < 500;
-  const { data, loading, failed, load, update } = useCoupleJournal();
+  const { data, loading, refreshing, failed, load, refresh, update } = useCoupleJournal();
   const [today, setToday] = useState(localDate);
   const [tab, setTab] = useState<Tab>('home');
   const [panel, setPanel] = useState<Panel>();
@@ -66,6 +66,12 @@ function AppContent() {
     onError: setProblem,
     onAfterErasePhoto: () => setViewing(undefined),
   });
+
+  const handleRefresh = useCallback(() => {
+    hapticLight();
+    setToday(localDate());
+    void refresh();
+  }, [refresh]);
 
   useEffect(() => {
     const tick = () => setToday(localDate());
@@ -341,6 +347,8 @@ function AppContent() {
               randomOrder={randomOrder}
               sortMenu={sortMenu}
               scrollTopTick={tab === 'home' ? scrollTopTick : 0}
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
               onSetHomeEditMode={setHomeEditMode}
               onSetHomeDragging={setHomeDragging}
               onOpenRelationship={() => setPanel('relationship')}
@@ -387,6 +395,8 @@ function AppContent() {
               open={(entry, index) => setViewing({ id: entry.id, index })}
               add={() => setComposing({})}
               scrollTopTick={tab === 'photos' ? scrollTopTick : 0}
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
             />
           ) : (
             <MemoBoard
@@ -399,6 +409,8 @@ function AppContent() {
               editMode={memoEditMode}
               setEditMode={setMemoEditMode}
               scrollTopTick={tab === 'memo' ? scrollTopTick : 0}
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
               onAddCategory={actions.addMemoCategory}
               onDeleteCategory={actions.deleteMemoCategory}
               onOpenMemo={(memo) => openMemoEditor(memo, true, memo.category)}
@@ -497,6 +509,8 @@ function AppContent() {
         onDeleteComment={actions.deleteComment}
         onSavePhoto={actions.savePhoto}
         onErasePhoto={actions.erasePhoto}
+        refreshing={refreshing}
+        onRefresh={handleRefresh}
       />
     </SafeAreaView>
   );

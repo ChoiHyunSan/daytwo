@@ -1,7 +1,7 @@
 import { Crop, LayoutGrid, Plus, SquarePen, Star, Trash2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, colors, fonts, ui, useLayout } from '../../shared/ui/ui';
+import { Button, colors, createRefreshControl, fonts, ui, useLayout } from '../../shared/ui/ui';
 import { widgetVerticalGap, type MemoNote, type WidgetSize } from './coupleJournal';
 import { DraggableWidgetGrid } from './DraggableWidgetGrid';
 import { MemoCard, type WidgetEditMode } from './MemoCard';
@@ -19,6 +19,8 @@ export function MemoBoard({
   editMode,
   setEditMode,
   scrollTopTick = 0,
+  refreshing = false,
+  onRefresh,
   onAddCategory,
   onDeleteCategory,
   onOpenMemo,
@@ -39,6 +41,8 @@ export function MemoBoard({
   editMode: WidgetEditMode;
   setEditMode: (mode: WidgetEditMode | ((prev: WidgetEditMode) => WidgetEditMode)) => void;
   scrollTopTick?: number;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   onAddCategory: (name: string) => void;
   onDeleteCategory: (name: string) => void;
   onOpenMemo: (memo: MemoNote) => void;
@@ -166,7 +170,12 @@ export function MemoBoard({
         </>
       )}
 
-      <ScrollView ref={scrollRef} scrollEnabled={!dragging} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        ref={scrollRef}
+        scrollEnabled={!dragging}
+        refreshControl={onRefresh && !editMode && !dragging ? createRefreshControl(refreshing, onRefresh) : undefined}
+        contentContainerStyle={styles.scrollContent}
+      >
         <View style={styles.boardTapArea}>
         {!!editMode && (
           <Pressable

@@ -56,6 +56,8 @@ export function JournalModalHost({
   onDeleteComment,
   onSavePhoto,
   onErasePhoto,
+  refreshing = false,
+  onRefresh,
 }: {
   data: CoupleJournal;
   today: string;
@@ -88,6 +90,8 @@ export function JournalModalHost({
   onDeleteComment: (entryId: string, id: string) => Promise<void>;
   onSavePhoto: (entry: DaylogEntry, files: Record<string, string>) => Promise<void>;
   onErasePhoto: (entry: DaylogEntry) => Promise<void>;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }) {
   return (
     <>
@@ -260,6 +264,8 @@ export function JournalModalHost({
           deleteComment={onDeleteComment}
           erase={onErasePhoto}
           openAuthor={onOpenAuthor}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
         />
       )}
 

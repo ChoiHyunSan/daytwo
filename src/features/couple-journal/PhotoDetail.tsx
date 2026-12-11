@@ -2,7 +2,7 @@ import { Check, Pencil, Trash2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { DaylogEntry } from '../../shared/domain/model';
-import { Button, colors, fonts, IconButton, Notice, Sheet, ui } from '../../shared/ui/ui';
+import { Button, colors, createRefreshControl, fonts, IconButton, Notice, Sheet, ui } from '../../shared/ui/ui';
 import { symbolPalette, type PersonIndex, type PhotoComment, type SymbolColors } from './coupleJournal';
 import { DaylogFeedCard } from './DaylogFeedCard';
 
@@ -23,6 +23,8 @@ export function PhotoDetail({
   erase,
   openAuthor,
   close,
+  refreshing = false,
+  onRefresh,
 }: {
   entries: DaylogEntry[];
   initialId: string;
@@ -40,6 +42,8 @@ export function PhotoDetail({
   erase: (entry: DaylogEntry) => Promise<void>;
   openAuthor: (authorIndex: PersonIndex) => void;
   close: () => void;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }) {
   const startIndex = Math.max(0, entries.findIndex((item) => item.id === initialId));
   const orderedFeed = entries.slice(startIndex);
@@ -129,6 +133,7 @@ export function PhotoDetail({
         close={close}
         fullHeight
         plainHeader
+        refreshControl={onRefresh ? createRefreshControl(refreshing, onRefresh) : undefined}
         contentStyle={styles.recordContent}
         locked={busy}
       >
@@ -288,7 +293,7 @@ export function PhotoDetail({
 }
 
 const styles = StyleSheet.create({
-  recordContent: { paddingHorizontal: 0, paddingTop: 0, gap: 0 },
+  recordContent: { flexGrow: 1, paddingHorizontal: 0, paddingTop: 0, gap: 0 },
   feedbackWrap: { paddingHorizontal: 18, paddingTop: 10 },
   commentListContent: { backgroundColor: '#FFF8FA', paddingHorizontal: 20, paddingVertical: 12, gap: 12 },
   emptyComments: { textAlign: 'center', paddingVertical: 24 },

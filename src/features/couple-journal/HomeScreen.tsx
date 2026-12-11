@@ -4,7 +4,7 @@ import {
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { DaylogEntry, Mood } from '../../shared/domain/model';
-import { colors, fonts, touchTarget, ui } from '../../shared/ui/ui';
+import { colors, createRefreshControl, fonts, touchTarget, ui } from '../../shared/ui/ui';
 import {
   widgetHeights, widgetVerticalGap,
   type CoupleJournal, type MemoNote, type PersonIndex, type SymbolColors, type WidgetSize,
@@ -161,6 +161,8 @@ export function HomeScreen({
   randomOrder,
   sortMenu,
   scrollTopTick = 0,
+  refreshing = false,
+  onRefresh,
   onSetHomeEditMode,
   onSetHomeDragging,
   onOpenRelationship,
@@ -194,6 +196,8 @@ export function HomeScreen({
   randomOrder?: string[];
   sortMenu: boolean;
   scrollTopTick?: number;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   onSetHomeEditMode: (mode: WidgetEditMode) => void;
   onSetHomeDragging: (dragging: boolean) => void;
   onOpenRelationship: () => void;
@@ -264,7 +268,12 @@ export function HomeScreen({
   );
 
   return (
-    <ScrollView ref={scrollRef} scrollEnabled={!homeDragging} contentContainerStyle={styles.home}>
+    <ScrollView
+      ref={scrollRef}
+      scrollEnabled={!homeDragging}
+      refreshControl={onRefresh && !homeEditMode && !homeDragging ? createRefreshControl(refreshing, onRefresh) : undefined}
+      contentContainerStyle={styles.home}
+    >
       {!!homeEditMode && (
         <Pressable
           accessible={false}

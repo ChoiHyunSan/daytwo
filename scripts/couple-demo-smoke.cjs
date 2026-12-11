@@ -173,10 +173,35 @@ async function verify(browser, viewport, capture) {
     await button('카테고리 저장').click();
     await button('여행 카테고리').waitFor();
     await button('전체 카테고리').click();
-    // Direct star toggle on memo card controls Home visibility
+    // Direct star toggle on memo card controls Home visibility (expanded, collapsed, and long-body cards)
     await button('주말 메모 홈에 표시').click();
     await button('주말 메모 홈 표시 해제').waitFor();
     await button('주말 메모 홈 표시 해제').click();
+
+    // Collapsed 46px card: star must be visible, tappable, and non-overlapping with title & expand chevron
+    const bucketStar = button('💪 버킷리스트 홈에 표시');
+    const bucketTitle = button('💪 버킷리스트 메모 열기');
+    const bucketChevron = button('💪 버킷리스트 메모 펼치기');
+    await bucketStar.scrollIntoViewIfNeeded();
+    const [bStarBox, bTitleBox, bChevBox] = await Promise.all([
+      bucketStar.boundingBox(),
+      bucketTitle.boundingBox(),
+      bucketChevron.boundingBox(),
+    ]);
+    assert.ok(bStarBox && bTitleBox && bChevBox, 'collapsed memo star/title/chevron must have bounding boxes');
+    assert.ok(bTitleBox.x + bTitleBox.width <= bStarBox.x + 1, 'collapsed memo title must not overlap star');
+    assert.ok(bStarBox.x + bStarBox.width <= bChevBox.x + 1, 'collapsed memo star must not overlap expand chevron');
+    await bucketStar.click();
+    await button('💪 버킷리스트 홈 표시 해제').waitFor();
+    await button('💪 버킷리스트 홈 표시 해제').click();
+
+    // Long body card: star footer must sit strictly below body text with zero overlap
+    const routineStar = button('헬스 루틴 🏋️ 홈에 표시');
+    const routineBody = button('헬스 루틴 🏋️ 내용 편집');
+    await routineStar.scrollIntoViewIfNeeded();
+    const [rStarBox, rBodyBox] = await Promise.all([routineStar.boundingBox(), routineBody.boundingBox()]);
+    assert.ok(rStarBox && rBodyBox, 'long-body memo star & body must have bounding boxes');
+    assert.ok(rStarBox.y >= rBodyBox.y + rBodyBox.height - 1, 'long-body memo star must sit below body text');
     await button('메모 위젯 설정').click();
     await text('위젯 순서를 바꿔보세요.').waitFor();
     await shot('06-memo-board-menu');
@@ -241,6 +266,20 @@ async function verify(browser, viewport, capture) {
     await page.getByRole('heading', { name: '나', exact: true }).waitFor();
     await button('즐거웠던 롯데월드 데이트! 💏 🎠').waitFor();
     await shot('10-daylog-gallery');
+    // Horizontal swipe switches between 내 데이로그(👤) and 함께 데이로그(👥)
+    const swipeY = Math.round(viewport.height * 0.62);
+    const swipeRightX = Math.round(viewport.width * 0.78);
+    const swipeLeftX = Math.round(viewport.width * 0.22);
+    await page.mouse.move(swipeRightX, swipeY);
+    await page.mouse.down();
+    await page.mouse.move(swipeLeftX, swipeY, { steps: 10 });
+    await page.mouse.up();
+    await page.getByRole('heading', { name: '함께', exact: true }).waitFor();
+    await page.mouse.move(swipeLeftX, swipeY);
+    await page.mouse.down();
+    await page.mouse.move(swipeRightX, swipeY, { steps: 10 });
+    await page.mouse.up();
+    await page.getByRole('heading', { name: '나', exact: true }).waitFor();
     await button('즐거웠던 롯데월드 데이트! 💏 🎠').click();
     await dialog.getByRole('heading', { name: '기록', exact: true }).waitFor();
     await shot('11-daylog-detail');

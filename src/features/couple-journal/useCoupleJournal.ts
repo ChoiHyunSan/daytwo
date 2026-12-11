@@ -3,12 +3,16 @@ import type { JournalRepository } from '../../services/repository/journalReposit
 import { defaultJournalRepository } from '../../services/repository/localJournalRepository';
 import { emptyCoupleJournal, type CoupleJournal } from './coupleJournal';
 
+const minRefreshDurationMs = 350;
+
 export function useCoupleJournal(repository: JournalRepository = defaultJournalRepository) {
   const [data, setData] = useState(emptyCoupleJournal);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
   const current = useRef(emptyCoupleJournal);
   const pending = useRef<Promise<void>>(Promise.resolve());
+  const refreshingRef = useRef(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -21,6 +25,29 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
       setFailed(true);
     } finally {
       setLoading(false);
+    }
+  }, [repository]);
+
+  const refresh = useCallback(async () => {
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    setRefreshing(true);
+    const startedAt = Date.now();
+    try {
+      await pending.current;
+      const next = await repository.load();
+      current.current = next;
+      setData(next);
+      setFailed(false);
+    } catch {
+      // Preserve currently rendered data on transient refresh error
+    } finally {
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < minRefreshDurationMs) {
+        await new Promise((resolve) => setTimeout(resolve, minRefreshDurationMs - elapsed));
+      }
+      refreshingRef.current = false;
+      setRefreshing(false);
     }
   }, [repository]);
 
@@ -44,5 +71,5 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     return write;
   }
 
-  return { data, loading, failed, load, update, mode: repository.mode };
+  return { data, loading, refreshing, failed, load, refresh, update, mode: repository.mode };
 }

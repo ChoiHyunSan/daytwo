@@ -1,8 +1,9 @@
 import { Copy, Plus, UserRound, UsersRound } from 'lucide-react-native';
-import { useEffect, useRef, type ReactElement } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, type ReactElement } from 'react';
+import { FlatList, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DaylogEntry } from '../../shared/domain/model';
-import { colors, touchTarget, ui, useLayout } from '../../shared/ui/ui';
+import { hapticLight } from '../../shared/ui/haptics';
+import { colors, createRefreshControl, touchTarget, ui, useLayout } from '../../shared/ui/ui';
 import { PhotoMedia } from './PhotoMedia';
 
 export function PhotoGallery({
@@ -16,6 +17,8 @@ export function PhotoGallery({
   open,
   add,
   scrollTopTick = 0,
+  refreshing = false,
+  onRefresh,
 }: {
   records: DaylogEntry[];
   media: Record<string, string>;
@@ -27,11 +30,37 @@ export function PhotoGallery({
   setTab: (tab: 'single' | 'together') => void;
   dress?: () => void;
   scrollTopTick?: number;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }) {
   const listRef = useRef<FlatList<DaylogEntry | null>>(null);
+  const tabState = useRef({ tab, setTab });
+  tabState.current = { tab, setTab };
+
   useEffect(() => {
     if (scrollTopTick > 0) listRef.current?.scrollToOffset({ offset: 0, animated: true });
   }, [scrollTopTick]);
+
+  const tabSwipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, { dx, dy, numberActiveTouches }) =>
+          numberActiveTouches === 1 && Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.4,
+        onPanResponderRelease: (_, { dx, dy }) => {
+          if (Math.abs(dx) < 42 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
+          const { tab: currentTab, setTab: changeTab } = tabState.current;
+          if (dx < 0 && currentTab === 'single') {
+            hapticLight();
+            changeTab('together');
+          } else if (dx > 0 && currentTab === 'together') {
+            hapticLight();
+            changeTab('single');
+          }
+        },
+      }),
+    [],
+  );
+
   const { width } = useLayout();
   const columns = width >= 620 ? 4 : 3;
   const tileWidth = (width - 2 * (columns - 1)) / columns;
@@ -43,89 +72,92 @@ export function PhotoGallery({
   const gridData: (DaylogEntry | null)[] = showAddTile ? [...records, null] : records;
 
   return (
-    <FlatList
-      ref={listRef}
-      key={`${columns}-${owner}-${tab}`}
-      data={gridData}
-      keyExtractor={(item) => item?.id ?? 'add'}
-      numColumns={columns}
-      columnWrapperStyle={styles.galleryRow}
-      contentContainerStyle={styles.gallery}
-      ListHeaderComponent={
-        <>
-          {dress ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="데이로그 아바타 꾸미기" onPress={dress}>
-              {pair}
-            </Pressable>
-          ) : (
-            <View accessibilityLabel="파트너 코디 세트">{pair}</View>
-          )}
-          <View style={styles.galleryModes}>
-            {modes.map(([mode, label, Icon]) => {
-              const selected = tab === mode;
-              return (
-                <Pressable
-                  key={mode}
-                  accessibilityRole="tab"
-                  accessibilityLabel={label}
-                  accessibilityState={{ selected }}
-                  aria-selected={selected}
-                  onPress={() => setTab(mode)}
-                  style={[styles.galleryMode, selected && styles.gallerySelected]}
-                >
-                  <Icon size={20} color={selected ? colors.primary : colors.muted} />
-                </Pressable>
-              );
-            })}
+    <View style={ui.grow} {...tabSwipe.panHandlers}>
+      <FlatList
+        ref={listRef}
+        key={`${columns}-${owner}-${tab}`}
+        data={gridData}
+        keyExtractor={(item) => item?.id ?? 'add'}
+        numColumns={columns}
+        columnWrapperStyle={styles.galleryRow}
+        contentContainerStyle={styles.gallery}
+        refreshControl={onRefresh ? createRefreshControl(refreshing, onRefresh) : undefined}
+        ListHeaderComponent={
+          <>
+            {dress ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="데이로그 아바타 꾸미기" onPress={dress}>
+                {pair}
+              </Pressable>
+            ) : (
+              <View accessibilityLabel="파트너 코디 세트">{pair}</View>
+            )}
+            <View style={styles.galleryModes}>
+              {modes.map(([mode, label, Icon]) => {
+                const selected = tab === mode;
+                return (
+                  <Pressable
+                    key={mode}
+                    accessibilityRole="tab"
+                    accessibilityLabel={label}
+                    accessibilityState={{ selected }}
+                    aria-selected={selected}
+                    onPress={() => setTab(mode)}
+                    style={[styles.galleryMode, selected && styles.gallerySelected]}
+                  >
+                    <Icon size={20} color={selected ? colors.primary : colors.muted} />
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyGallery}>
+            <Text style={ui.muted}>아직 등록된 데이로그가 없어요.</Text>
           </View>
-        </>
-      }
-      ListEmptyComponent={
-        <View style={styles.emptyGallery}>
-          <Text style={ui.muted}>아직 등록된 데이로그가 없어요.</Text>
-        </View>
-      }
-      renderItem={({ item }) => {
-        if (!item) {
+        }
+        renderItem={({ item }) => {
+          if (!item) {
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="기록 추가"
+                onPress={add}
+                style={({ pressed }) => [styles.addTile, { width: tileWidth }, pressed && ui.pressed]}
+              >
+                <Plus size={26} color={colors.ink} />
+              </Pressable>
+            );
+          }
+          const id = item.media[0];
           return (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="기록 추가"
-              onPress={add}
-              style={({ pressed }) => [styles.addTile, { width: tileWidth }, pressed && ui.pressed]}
+              accessibilityLabel={item.title}
+              onPress={() => open(item, 0)}
+              style={({ pressed }) => [{ width: tileWidth }, pressed && ui.dim]}
             >
-              <Plus size={26} color={colors.ink} />
+              <PhotoMedia id={id} mime={id ? media[id] : undefined} portrait />
+              {item.media.length > 1 && (
+                <View style={styles.multiplePhotos}>
+                  <Copy size={15} color={colors.white} />
+                </View>
+              )}
+              {!id && (
+                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.tileTitle}>
+                  {item.title}
+                </Text>
+              )}
             </Pressable>
           );
-        }
-        const id = item.media[0];
-        return (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={item.title}
-            onPress={() => open(item, 0)}
-            style={({ pressed }) => [{ width: tileWidth }, pressed && ui.dim]}
-          >
-            <PhotoMedia id={id} mime={id ? media[id] : undefined} portrait />
-            {item.media.length > 1 && (
-              <View style={styles.multiplePhotos}>
-                <Copy size={15} color={colors.white} />
-              </View>
-            )}
-            {!id && (
-              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.tileTitle}>
-                {item.title}
-              </Text>
-            )}
-          </Pressable>
-        );
-      }}
-    />
+        }}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  gallery: { paddingBottom: 24, gap: 2 },
+  gallery: { flexGrow: 1, paddingBottom: 24, gap: 2 },
   galleryRow: { gap: 2 },
   galleryModes: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   galleryMode: {
