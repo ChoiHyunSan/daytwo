@@ -218,7 +218,7 @@ function createDriveClient({ account } = {}) {
     env.AGY_ACCOUNT = account;
   }
 
-  async function runGdrive(args, { retries = 6 } = {}) {
+  async function runGdrive(args, { retries = 10 } = {}) {
     let attempt = 0;
     while (true) {
       try {
@@ -230,8 +230,13 @@ function createDriveClient({ account } = {}) {
       } catch (err) {
         if (attempt < retries && isRetryableDriveError(err)) {
           attempt += 1;
-          const jitter = Math.floor(Math.random() * 500);
-          await sleep(Math.min(20000, 1500 * Math.pow(2, attempt - 1)) + jitter);
+          const isRateLimit = /RATE_LIMIT_EXCEEDED|rateLimitExceeded|userRateLimitExceeded|Quota exceeded/i.test(
+            `${err.message || ''}\n${err.stderr || ''}`,
+          );
+          const baseMs = isRateLimit ? 5000 : 1500;
+          const maxMs = isRateLimit ? 30000 : 20000;
+          const jitter = Math.floor(Math.random() * 1500);
+          await sleep(Math.min(maxMs, baseMs * Math.pow(1.6, attempt - 1)) + jitter);
           continue;
         }
         const details = [err.stderr, err.stdout, err.message].filter(Boolean).join('\n').trim();
@@ -490,13 +495,15 @@ async function syncPush({
     const existingFile = siblings.get(`file:${fileName}`);
     const prevMeta = remoteManifest && remoteManifest.files ? remoteManifest.files[file.relPath] : null;
 
-    if (
-      !force &&
+    const sameByManifest =
+      Boolean(prevMeta) && prevMeta.sha256 === file.sha256 && prevMeta.size === file.size;
+    const sameByResumeSize =
+      !remoteManifest &&
       existingFile &&
-      prevMeta &&
-      prevMeta.sha256 === file.sha256 &&
-      prevMeta.size === file.size
-    ) {
+      existingFile.size !== undefined &&
+      Number(existingFile.size) === file.size;
+
+    if (!force && existingFile && (sameByManifest || sameByResumeSize)) {
       skipped += 1;
     } else if (existingFile) {
       if (!dryRun) {
