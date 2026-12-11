@@ -448,10 +448,11 @@ export function QuickMemoEditor({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="새 카테고리 추가"
+            hitSlop={6}
             onPress={() => setAddingCat((prev) => !prev)}
             style={styles.catAddChip}
           >
-            <Plus size={13} color={colors.primary} strokeWidth={2.2} />
+            <Plus size={12} color={colors.primary} strokeWidth={2.2} />
           </Pressable>
         </View>
         {addingCat && (
@@ -781,9 +782,9 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   catAddChip: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
+    width: 22,
+    height: 22,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: '#E5B8CA',
     backgroundColor: '#FFF3F8',

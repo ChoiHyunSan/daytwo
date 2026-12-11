@@ -14,7 +14,6 @@ import { CoupleDatePicker, firstCalendarDate as firstDate, lastCalendarDate as l
 const week = ['일', '월', '화', '수', '목', '금', '토'];
 const fullWeek = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 const tapeHeight = 14;
-const compactBarHeight = 10;
 
 function fullDateHeader(date: string) {
   const [y, m, d] = date.split('-').map(Number);
@@ -184,7 +183,6 @@ export function CoupleCalendar({
         },
         onPanResponderRelease: (_, { dy, vy }) => {
           if (dy >= 42 || (dy >= 18 && vy > 0.45)) {
-            hapticLight();
             dismissAgenda();
           } else {
             Animated.spring(sheetDragY, {
@@ -242,9 +240,8 @@ export function CoupleCalendar({
         const tapes = weekTapes(dates, schedules);
         const visibleLanes = Math.max(1, Math.min(3, Math.floor((dayHeight - 32) / tapeHeight)));
         const overflow = tapes.filter(({ lane }) => lane >= visibleLanes);
-        const multiDayBars = compressed ? tapes.filter(({ start, end }) => end > start) : [];
-        const singleDayByCol = compressed
-          ? dates.map((_, col) => tapes.filter(({ start, end }) => start === col && end === col))
+        const dayDotsByCol = compressed
+          ? dates.map((_, col) => tapes.filter(({ start, end }) => col >= start && col <= end))
           : [];
         return (
           <View key={dates[0]} style={[styles.week, !compressed && styles.weekLine]}>
@@ -304,31 +301,8 @@ export function CoupleCalendar({
             })}
             {compressed ? (
               <View pointerEvents="none" style={styles.compactMarkers} testID="calendar-compact-markers">
-                {multiDayBars.slice(0, 1).map(({ item, start, end }) => {
-                  const tone = symbolPalette[palette[item.owner]] ?? symbolPalette[0];
-                  return (
-                    <View
-                      key={item.id}
-                      style={[
-                        styles.compactBarSlot,
-                        {
-                          left: `${(start * 100) / 7}%`,
-                          width: `${((end - start + 1) * 100) / 7}%`,
-                        },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.compactBar,
-                          { backgroundColor: tone.fill, borderColor: tone.ink },
-                        ]}
-                      />
-                    </View>
-                  );
-                })}
-                {singleDayByCol.map((colItems, col) => {
+                {dayDotsByCol.map((colItems, col) => {
                   if (!colItems.length) return null;
-                  const coveredByBar = multiDayBars.slice(0, 1).some(({ start, end }) => col >= start && col <= end);
                   return (
                     <View
                       key={col}
@@ -337,7 +311,6 @@ export function CoupleCalendar({
                         {
                           left: `${(col * 100) / 7}%`,
                           width: `${100 / 7}%`,
-                          top: coveredByBar ? compactBarHeight + 1 : 0,
                         },
                       ]}
                     >
@@ -561,11 +534,9 @@ const styles = StyleSheet.create({
   tape: { flex: 1, justifyContent: 'center', paddingHorizontal: 3, borderRadius: 0 },
   mark: { fontSize: 9.5, fontFamily: fonts.strong, lineHeight: 11.5, letterSpacing: -0.25, includeFontPadding: false, textAlign: 'center' },
   overflow: { position: 'absolute', right: 4, ...ui.muted, fontSize: 10, lineHeight: 13 },
-  compactMarkers: { position: 'absolute', left: 0, right: 0, top: 31, bottom: 0 },
-  compactBarSlot: { position: 'absolute', top: 0, height: compactBarHeight, paddingHorizontal: 4, justifyContent: 'center' },
-  compactBar: { height: 8, borderRadius: 4, borderWidth: 1 },
-  compactDotSlot: { position: 'absolute', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 3, height: compactBarHeight },
-  compactDot: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1 },
+  compactMarkers: { position: 'absolute', left: 0, right: 0, top: 32, bottom: 0 },
+  compactDotSlot: { position: 'absolute', top: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 3, height: 10 },
+  compactDot: { width: 7, height: 7, borderRadius: 3.5, borderWidth: 1 },
   agendaSheet: {
     flex: 1,
     minHeight: 150,

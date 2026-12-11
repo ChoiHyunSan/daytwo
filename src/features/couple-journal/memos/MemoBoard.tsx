@@ -232,10 +232,11 @@ export function MemoBoard({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="카테고리 추가"
+              hitSlop={6}
               onPress={() => setAddingCategory((prev) => !prev)}
               style={({ pressed }) => [styles.addCategoryBtn, pressed && ui.pressed]}
             >
-              <Plus size={14} color={colors.primary} strokeWidth={2.2} />
+              <Plus size={12} color={colors.primary} strokeWidth={2.2} />
             </Pressable>
           </ScrollView>
         </View>
@@ -430,9 +431,9 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   addCategoryBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 7,
+    width: 22,
+    height: 22,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: '#B75E7D',
     backgroundColor: '#FFF3F8',
