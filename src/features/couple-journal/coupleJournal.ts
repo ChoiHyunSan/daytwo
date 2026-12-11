@@ -114,6 +114,7 @@ export type CoupleJournal = {
   names: [string, string];
   bubbles: [string, string];
   active: PersonIndex;
+  partnerConnected?: boolean;
   outfitSets: Partial<Record<PersonIndex, CoupleOutfitSet>>;
   looks: Partial<Record<PersonIndex, AvatarLook>>;
   backgrounds: Partial<Record<PersonIndex, string>>;
@@ -351,6 +352,7 @@ export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined)
     names,
     bubbles,
     active,
+    partnerConnected: Boolean(raw.partnerConnected),
     outfitSets,
     looks: legacyLooks,
     backgrounds: legacyBackgrounds,

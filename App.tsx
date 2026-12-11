@@ -5,7 +5,7 @@ import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StatusBa
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { CoupleCalendar } from './src/features/couple-journal/calendar/CoupleCalendar';
+import { CalendarSettingsPopover, CoupleCalendar } from './src/features/couple-journal/calendar/CoupleCalendar';
 import { CouplePair } from './src/features/couple-journal/home/CouplePair';
 import { HomeProfilePopover, HomeScreen, HomeSettingsPopover } from './src/features/couple-journal/home/HomeScreen';
 import { JournalModalHost, type Panel } from './src/features/couple-journal/JournalModalHost';
@@ -46,6 +46,7 @@ function AppContent() {
   const [sortMenu, setSortMenu] = useState(false);
   const [homeMenu, setHomeMenu] = useState(false);
   const [profileMenu, setProfileMenu] = useState(false);
+  const [calendarMenu, setCalendarMenu] = useState(false);
   const [memoMenu, setMemoMenu] = useState(false);
   const [homeEditMode, setHomeEditMode] = useState<WidgetEditMode>(null);
   const [memoEditMode, setMemoEditMode] = useState<WidgetEditMode>(null);
@@ -98,10 +99,11 @@ function AppContent() {
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (homeMenu || profileMenu || sortMenu || memoMenu) {
+      if (homeMenu || profileMenu || sortMenu || calendarMenu || memoMenu) {
         setHomeMenu(false);
         setProfileMenu(false);
         setSortMenu(false);
+        setCalendarMenu(false);
         setMemoMenu(false);
         return true;
       }
@@ -126,7 +128,7 @@ function AppContent() {
       return false;
     });
     return () => sub.remove();
-  }, [homeMenu, profileMenu, sortMenu, memoMenu, tab, homeEditMode, memoEditMode, photoOwner, partnerReturnTab]);
+  }, [homeMenu, profileMenu, sortMenu, calendarMenu, memoMenu, tab, homeEditMode, memoEditMode, photoOwner, partnerReturnTab]);
 
   const elapsed = data.firstDay ? daysBetween(data.firstDay, today) : 0;
   const records = useMemo(
@@ -241,6 +243,7 @@ function AppContent() {
                 icon={ArrowLeft}
                 onPress={() => {
                   setMemoMenu(false);
+                  setCalendarMenu(false);
                   if (tab === 'photos' && photoOwner === 'partner') {
                     setPhotoOwner('mine');
                     setPhotoTab('single');
@@ -260,7 +263,9 @@ function AppContent() {
                   onPress={() => setSearchScope(tab)}
                 />
               )}
-              {tab === 'calendar' && <IconButton label="설정" icon={Settings} onPress={() => setPanel('settings')} />}
+              {tab === 'calendar' && (
+                <IconButton label="설정" icon={Settings} onPress={() => setCalendarMenu((prev) => !prev)} />
+              )}
               {tab === 'memo' && (
                 <IconButton
                   label="메모 위젯 설정"
@@ -309,6 +314,7 @@ function AppContent() {
           {profileMenu && tab === 'home' && (
             <HomeProfilePopover
               active={data.active}
+              partnerConnected={data.partnerConnected}
               onClose={() => setProfileMenu(false)}
               onEditName={() => {
                 setProfileMenu(false);
@@ -322,12 +328,37 @@ function AppContent() {
                 setProfileMenu(false);
                 setPanel('colors');
               }}
+              onOpenPartnerInvite={() => {
+                setProfileMenu(false);
+                setPanel('partnerInvite');
+              }}
               onOpenHelp={() => {
                 setProfileMenu(false);
                 setPanel('help');
               }}
               onSwitchProfile={() => {
                 setProfileMenu(false);
+                void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 })).catch(() =>
+                  setProblem('프로필을 전환할 수 없어요.'),
+                );
+              }}
+            />
+          )}
+
+          {calendarMenu && tab === 'calendar' && (
+            <CalendarSettingsPopover
+              active={data.active}
+              onClose={() => setCalendarMenu(false)}
+              onOpenRelationship={() => {
+                setCalendarMenu(false);
+                setPanel('relationship');
+              }}
+              onOpenColors={() => {
+                setCalendarMenu(false);
+                setPanel('colors');
+              }}
+              onSwitchProfile={() => {
+                setCalendarMenu(false);
                 void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 })).catch(() =>
                   setProblem('프로필을 전환할 수 없어요.'),
                 );
@@ -472,6 +503,7 @@ function AppContent() {
                   setSortMenu(false);
                   setHomeMenu(false);
                   setProfileMenu(false);
+                  setCalendarMenu(false);
                   setMemoMenu(false);
                 }}
                 style={({ pressed }) => [

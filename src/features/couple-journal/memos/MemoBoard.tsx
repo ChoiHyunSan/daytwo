@@ -196,7 +196,14 @@ export function MemoBoard({
               const selected = activeCategory === name;
               const isCustom = name !== '전체';
               return (
-                <View key={name} style={[styles.categoryChip, selected && styles.categoryChipActive]}>
+                <View
+                  key={name}
+                  style={[
+                    styles.categoryChip,
+                    selected && styles.categoryChipActive,
+                    isCustom && selected && styles.categoryChipWithRemove,
+                  ]}
+                >
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`${name} 카테고리`}
@@ -398,6 +405,8 @@ const styles = StyleSheet.create({
   categoryChipActive: {
     borderColor: colors.primary,
     backgroundColor: '#FFF3F8',
+  },
+  categoryChipWithRemove: {
     paddingRight: 8,
   },
   categoryChipPress: {

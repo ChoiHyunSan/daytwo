@@ -66,12 +66,12 @@ function NativePhotoPager({
       {ids.map((id, index) => (
         <View
           key={`${id}-${index}`}
-          style={{ width, aspectRatio: 4 / 5 }}
+          style={{ width, aspectRatio: 3 / 4 }}
           accessibilityElementsHidden={index !== position}
           importantForAccessibility={index === position ? 'auto' : 'no-hide-descendants'}
         >
           {(index === position || (Math.abs(index - position) <= 1 && !media[id]?.startsWith('video/'))) && (
-            <ZoomablePhoto id={id} mime={media[id]} view portrait fill />
+            <ZoomablePhoto id={id} mime={media[id]} view frame3x4 />
           )}
         </View>
       ))}
@@ -205,7 +205,7 @@ export function DaylogFeedCard({
           accessibilityRole="button"
           accessibilityLabel={`${authorName} 데이로그 보기`}
           onPress={() => onOpenAuthor(authorIndex)}
-          style={({ pressed }) => [styles.recordAuthorMeta, pressed && ui.dim]}
+          style={styles.recordAuthorMeta}
         >
           <View style={styles.detailActions}>
             <View style={[styles.authorCircle, { backgroundColor: tone.fill, borderColor: tone.ink }]} />
@@ -303,7 +303,7 @@ export function DaylogFeedCard({
           onLayout={nativePaging ? ({ nativeEvent }) => setPhotoWidth(nativeEvent.layout.width) : undefined}
           style={
             height < 700
-              ? { width: '100%', maxWidth: Math.max(110, Math.floor(((height - 160) * 4) / 5)), alignSelf: 'center' }
+              ? { width: '100%', maxWidth: Math.max(110, Math.floor(((height - 160) * 3) / 4)), alignSelf: 'center' }
               : undefined
           }
         >
@@ -322,7 +322,7 @@ export function DaylogFeedCard({
               {...(photoCount > 1 && !media[id]?.startsWith('video/') ? swipe.panHandlers : undefined)}
               style={Platform.OS === 'web' && photoCount > 1 ? styles.photoSwipe : undefined}
             >
-              <ZoomablePhoto id={id} mime={media[id]} view portrait fill />
+              <ZoomablePhoto id={id} mime={media[id]} view frame3x4 />
             </View>
           )}
           {position > 0 && <PhotoArrow onPress={() => movePhoto(-1)} />}
@@ -370,7 +370,7 @@ export function DaylogFeedCard({
               accessibilityRole="button"
               accessibilityLabel={`댓글 ${comments.length}개 전체 보기`}
               onPress={() => onOpenComments(entry.id)}
-              style={({ pressed }) => [styles.moreCommentsTarget, pressed && ui.dim]}
+              style={styles.moreCommentsTarget}
             >
               <Text style={styles.moreCommentsText}>-더보기</Text>
             </Pressable>

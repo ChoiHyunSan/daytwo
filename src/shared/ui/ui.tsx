@@ -245,7 +245,7 @@ export function Sheet({
                         {...scrollProps}
                         onScroll={onScroll}
                         style={[ui.sheetScroll, fullHeight && ui.fullSheetScroll]}
-                        keyboardShouldPersistTaps="handled"
+                        keyboardShouldPersistTaps="always"
                         contentContainerStyle={[ui.sheetContent, compact && ui.sheetContentCompact, contentStyle]}
                       >
                         {children}
@@ -258,7 +258,7 @@ export function Sheet({
                     ref={scrollRef}
                     scrollEnabled={scrollEnabled}
                     style={[ui.sheetScroll, fullHeight && ui.fullSheetScroll]}
-                    keyboardShouldPersistTaps="handled"
+                    keyboardShouldPersistTaps="always"
                     contentContainerStyle={[ui.sheetContent, compact && ui.sheetContentCompact, contentStyle]}
                   >
                     {children}
@@ -267,12 +267,12 @@ export function Sheet({
               ) : (
                 <View style={fullHeight ? ui.fullSheetScroll : ui.sheetStatic}>{children}</View>
               );
-              return overlay ? (
+              return (
                 <View style={fullHeight ? ui.fullSheetBody : ui.sheetBody}>
                   {body}
                   {overlay}
                 </View>
-              ) : body;
+              );
             })()}
             {footer && <View style={[ui.sheetFooter, plainHeader && ui.plainSheetFooter]}>{footer}</View>}
           </Animated.View>

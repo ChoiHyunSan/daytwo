@@ -148,15 +148,23 @@ async function verify(browser, viewport, capture) {
     await button('데이로그 정렬').click();
     await page.getByText('최신순', { exact: true }).last().click();
 
-    // D-day edit
+    // D-day edit + Milestones viewer (library-6.fig ♡ 기념일 확인하기)
     await button('함께한 날 편집').click();
     await field('우리 이름').fill('현산 ❤️ 기연');
+    await dialog.getByRole('button', { name: '기념일 확인하기', exact: true }).click();
+    await dialog.getByRole('heading', { name: '기념일 확인하기', exact: true }).waitFor();
+    await dialog.getByRole('button', { name: '닫기', exact: true }).click();
     await dialog.getByRole('button', { name: '저장', exact: true }).click();
 
-    // Home Profile popover (Figma v5 홈 5~7: 이름 변경 / 파트너 데이로그 / 상징 색상 변경 / 문의하기 / 프로필 전환)
+    // Home Profile popover (library-6.fig: includes 파트너 초대 when unconnected)
     await button('내 프로필').click();
     await text('프로필에 표시할 이름을 설정해요.').waitFor();
+    await text('파트너 초대').waitFor();
     await shot('02d-home-profile-popover');
+    await page.getByText('파트너 초대', { exact: true }).click();
+    await dialog.getByRole('heading', { name: '파트너 초대', exact: true }).waitFor();
+    await close();
+    await button('내 프로필').click();
     await page.getByText('이름 변경', { exact: true }).click();
     await dialog.getByRole('heading', { name: '내 프로필', exact: true }).waitFor();
     const nameSheetBox = await dialog.boundingBox();
@@ -172,16 +180,19 @@ async function verify(browser, viewport, capture) {
     await shot('13-symbol-colors');
     await close();
 
-    // Unified Memo Editor (bottom 3-button bar, overlay palette without layout shift, title-only text color)
+    // Unified Memo Editor (v6 bottom 3-button pill bar keeps focus/keyboard open, overlay palette, title-only color)
     await button('빠른 메모').click();
     const titleField = field('제목');
     const bodyField = field('내용');
     await titleField.fill('주말 메모');
     await bodyField.fill('다음에 가 볼 카페 정리하기');
+    await bodyField.focus();
     assert.equal(await dialog.getByRole('button', { name: '굵게', exact: true }).count(), 0);
     const titleBeforePalette = await titleField.boundingBox();
     await dialog.getByRole('button', { name: '위젯 배경 색상', exact: true }).click();
     await dialog.getByRole('radio', { name: '위젯 배경 화이트', exact: true }).waitFor();
+    const stillFocused = await bodyField.evaluate((el) => document.activeElement === el);
+    assert.equal(stillFocused, true, 'Tapping bottom memo toolbar must keep keyboard/input focus open');
     const titleDuringPalette = await titleField.boundingBox();
     assert.ok(
       titleBeforePalette && titleDuringPalette && Math.abs(titleDuringPalette.y - titleBeforePalette.y) < 2,
@@ -290,13 +301,27 @@ async function verify(browser, viewport, capture) {
       }
     }
     await shot('07-calendar');
+    // Calendar gear opens Home-style white compact popover (not bottom modal sheet)
     await button('설정').click();
-    await dialog.getByRole('heading', { name: '설정', exact: true }).waitFor();
-    const calSettingsBox = await dialog.boundingBox();
-    assert.ok(calSettingsBox && calSettingsBox.height >= 180, 'Calendar settings sheet should not collapse');
-    await dialog.getByRole('button', { name: '디데이 설정', exact: true }).waitFor();
-    await close();
-    await button('2026-12-09').click({ position: { x: 12, y: 12 } });
+    await text('우리 이름과 처음 만난 날을 변경해요.').waitFor();
+    await shot('07b-calendar-settings');
+    await button('설정').click();
+    // Calendar 6 compressed view: tapping a date WITH schedules compresses grid & shows bottom agenda sheet
+    const isPortrait = viewport.width < 620 && !(viewport.width >= 480 && viewport.width > viewport.height);
+    await button('2026-12-05').click({ position: { x: 12, y: 12 } });
+    await button('익선동 데이트💗').waitFor();
+    if (isPortrait) {
+      await page.getByTestId('calendar-agenda-sheet').waitFor();
+      await page.getByTestId('calendar-compact-markers').first().waitFor();
+      await shot('07c-calendar-compressed');
+      await button('선택일 일정 닫기').click();
+      assert.equal(await page.getByTestId('calendar-agenda-sheet').count(), 0);
+    } else {
+      await button('선택일 일정 닫기').click();
+    }
+    // Tapping an empty date selects without compressing
+    await button('2026-12-08').click({ position: { x: 12, y: 12 } });
+    assert.equal(await page.getByTestId('calendar-agenda-sheet').count(), 0);
     await button('일정 추가').click();
     const schedBox = await dialog.boundingBox();
     assert.ok(schedBox && schedBox.height >= 240, 'ScheduleEditor sheet should not collapse');

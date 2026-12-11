@@ -1,7 +1,10 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { defaultSymbolColors, symbolPalette, type Schedule, type SymbolColors } from '../coupleJournal';
+import {
+  ArrowLeftRight, Calendar, ChevronDown, ChevronLeft, ChevronRight, PenTool, Plus, X,
+} from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { defaultSymbolColors, symbolPalette, type PersonIndex, type Schedule, type SymbolColors } from '../coupleJournal';
+import { MenuOption, popoverStyles } from '../shared/MenuOption';
 import { koreanHolidays, weekdayOf } from '../../../shared/domain/holidays';
 import { calendarMonth, shiftMonth, timeLabel } from '../../../shared/domain/model';
 import { hapticLight, hapticMedium } from '../../../shared/ui/haptics';
@@ -11,6 +14,7 @@ import { CoupleDatePicker, firstCalendarDate as firstDate, lastCalendarDate as l
 const week = ['일', '월', '화', '수', '목', '금', '토'];
 const fullWeek = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 const tapeHeight = 14;
+const compactBarHeight = 10;
 
 function fullDateHeader(date: string) {
   const [y, m, d] = date.split('-').map(Number);
@@ -34,6 +38,50 @@ function weekTapes(days: string[], schedules: Schedule[]) {
   });
 }
 
+export function CalendarSettingsPopover({
+  active,
+  onClose,
+  onOpenRelationship,
+  onOpenColors,
+  onSwitchProfile,
+}: {
+  active: PersonIndex;
+  onClose: () => void;
+  onOpenRelationship: () => void;
+  onOpenColors: () => void;
+  onSwitchProfile: () => void;
+}) {
+  return (
+    <>
+      <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
+      <View style={popoverStyles.overlay}>
+        <View style={popoverStyles.card}>
+          <Text style={popoverStyles.title}>설정</Text>
+          <MenuOption
+            icon={Calendar}
+            title="디데이 설정"
+            detail="우리 이름과 처음 만난 날을 변경해요."
+            onPress={onOpenRelationship}
+          />
+          <MenuOption
+            icon={PenTool}
+            title="상징 색상 변경"
+            detail="우리만의 상징 색상을 정해요."
+            onPress={onOpenColors}
+          />
+          <View style={popoverStyles.divider} />
+          <MenuOption
+            icon={ArrowLeftRight}
+            title={active === 1 ? '파트너 프로필로 전환' : '내 프로필로 전환'}
+            detail="다른 프로필 화면으로 전환해요."
+            onPress={onSwitchProfile}
+          />
+        </View>
+      </View>
+    </>
+  );
+}
+
 export function CoupleCalendar({
   today,
   initialDate,
@@ -51,8 +99,12 @@ export function CoupleCalendar({
 }) {
   const { columns, height, width } = useLayout();
   const [selected, setSelected] = useState(initialDate ?? today);
-  const [showAgenda, setShowAgenda] = useState(!!initialDate);
+  const [highlighted, setHighlighted] = useState(Boolean(initialDate));
+  const [showAgenda, setShowAgenda] = useState(() =>
+    Boolean(initialDate && schedules.some((item) => item.date <= initialDate && initialDate <= item.endDate)),
+  );
   const [picking, setPicking] = useState(false);
+  const sheetDragY = useRef(new Animated.Value(0)).current;
   const current = selected.slice(0, 7) + '-01';
   const year = Number(current.slice(0, 4));
   const month = Number(current.slice(5, 7));
@@ -60,20 +112,38 @@ export function CoupleCalendar({
   const weeks = Math.ceil((weekdayOf(current) + new Date(Date.UTC(year, month, 0)).getUTCDate()) / 7);
   const referenceScale = Math.min(1.05, width / 412);
   const titleInset = height >= 700 ? 12 : 6;
-  const dayHeight = Math.max(
+  const compressed = showAgenda && !columns;
+  const fullDayHeight = Math.max(
     touchTarget,
     Math.min((columns ? 72 : 106) * referenceScale, (height - (columns ? 128 : 300) * referenceScale - titleInset) / weeks),
   );
+  const compactDayHeight = Math.max(46, Math.min(54, Math.floor((height * 0.44 - 118) / weeks)));
+  const dayHeight = compressed ? compactDayHeight : fullDayHeight;
   const previous = shiftMonth(current, -1);
   const next = shiftMonth(current, 1);
-  const entries = schedules
-    .filter((item) => item.date <= selected && selected <= item.endDate)
-    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start));
+  const entries = useMemo(
+    () =>
+      schedules
+        .filter((item) => item.date <= selected && selected <= item.endDate)
+        .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start)),
+    [schedules, selected],
+  );
   const holidayName = (date: string) => koreanHolidays(Number(date.slice(0, 4))).get(date);
+
+  useEffect(() => {
+    if (showAgenda && entries.length === 0) {
+      setShowAgenda(false);
+    }
+  }, [showAgenda, entries.length]);
+
+  useEffect(() => {
+    if (showAgenda) sheetDragY.setValue(0);
+  }, [showAgenda, sheetDragY]);
 
   function showMonth(date: string) {
     if (date >= firstDate && date <= lastDate) {
       setSelected(date.slice(0, 7) === today.slice(0, 7) ? today : date);
+      setHighlighted(false);
       setShowAgenda(false);
     }
   }
@@ -99,10 +169,48 @@ export function CoupleCalendar({
     [],
   );
 
+  const dismissAgenda = () => {
+    setShowAgenda(false);
+    sheetDragY.setValue(0);
+  };
+
+  const sheetPan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: (_, { dy, dx }) => dy > 6 && dy > Math.abs(dx),
+        onPanResponderMove: (_, { dy }) => {
+          sheetDragY.setValue(Math.max(0, dy));
+        },
+        onPanResponderRelease: (_, { dy, vy }) => {
+          if (dy >= 42 || (dy >= 18 && vy > 0.45)) {
+            hapticLight();
+            dismissAgenda();
+          } else {
+            Animated.spring(sheetDragY, {
+              toValue: 0,
+              speed: 24,
+              bounciness: 0,
+              useNativeDriver: Platform.OS !== 'web',
+            }).start();
+          }
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(sheetDragY, {
+            toValue: 0,
+            speed: 24,
+            bounciness: 0,
+            useNativeDriver: Platform.OS !== 'web',
+          }).start();
+        },
+      }),
+    [sheetDragY],
+  );
+
   const grid = (
-    <View style={columns && ui.grow} {...monthSwipe.panHandlers}>
+    <View style={[columns && ui.grow, compressed && styles.compressedGrid]} {...monthSwipe.panHandlers}>
       <Text style={styles.year}>{year}년</Text>
-      <View style={[styles.monthLine, styles.monthHeader, { paddingTop: titleInset }]} testID="calendar-month-header">
+      <View style={[styles.monthLine, compressed ? styles.monthHeaderCompact : styles.monthHeader, { paddingTop: compressed ? 2 : titleInset }]} testID="calendar-month-header">
         <IconButton icon={ChevronLeft} label="이전 달" disabled={previous < firstDate} onPress={() => showMonth(previous)} />
         <Pressable
           accessibilityRole="button"
@@ -134,14 +242,19 @@ export function CoupleCalendar({
         const tapes = weekTapes(dates, schedules);
         const visibleLanes = Math.max(1, Math.min(3, Math.floor((dayHeight - 32) / tapeHeight)));
         const overflow = tapes.filter(({ lane }) => lane >= visibleLanes);
+        const multiDayBars = compressed ? tapes.filter(({ start, end }) => end > start) : [];
+        const singleDayByCol = compressed
+          ? dates.map((_, col) => tapes.filter(({ start, end }) => start === col && end === col))
+          : [];
         return (
-          <View key={dates[0]} style={[styles.week, styles.weekLine]}>
+          <View key={dates[0]} style={[styles.week, !compressed && styles.weekLine]}>
             {dates.map((date, weekday) => {
               const holiday = holidayName(date);
               const disabled = date < firstDate || date > lastDate;
-              const active = showAgenda && date === selected;
+              const active = highlighted && date === selected;
               const isToday = date === today;
               const items = schedules.filter((item) => item.date <= date && date <= item.endDate);
+              const hasItems = items.length > 0;
               return (
                 <Pressable
                   key={date}
@@ -151,17 +264,23 @@ export function CoupleCalendar({
                   accessibilityState={{ selected: active, disabled }}
                   disabled={disabled}
                   onPress={() => {
-                    if (active) {
+                    if (hasItems) {
+                      setSelected(date);
+                      setHighlighted(true);
+                      setShowAgenda(true);
+                    } else if (active && !showAgenda) {
                       hapticLight();
                       add(date);
                     } else {
                       setSelected(date);
-                      setShowAgenda(true);
+                      setHighlighted(true);
+                      setShowAgenda(false);
                     }
                   }}
                   onLongPress={() => {
                     hapticMedium();
                     setSelected(date);
+                    setHighlighted(true);
                     add(date);
                   }}
                   delayLongPress={450}
@@ -183,63 +302,119 @@ export function CoupleCalendar({
                 </Pressable>
               );
             })}
-            <View pointerEvents="box-none" style={styles.tapes}>
-              {tapes
-                .filter(({ lane }) => lane < visibleLanes)
-                .map(({ item, start, end, lane }) => (
-                  <View
-                    key={item.id}
-                    pointerEvents="box-none"
-                    style={[
-                      styles.tapeSlot,
-                      {
-                        left: `${(start * 100) / 7}%`,
-                        width: `${((end - start + 1) * 100) / 7}%`,
-                        top: lane * tapeHeight,
-                        paddingLeft: 1.5,
-                        paddingRight: 1.5,
-                      },
-                    ]}
-                  >
-                    <Pressable
-                      testID="schedule-tape"
-                      accessibilityRole="button"
-                      accessibilityLabel={`${item.title} 일정 열기`}
-                      onPress={() => edit(item)}
-                      style={({ pressed }) => [
-                        styles.tape,
-                        { backgroundColor: symbolPalette[palette[item.owner]]?.fill },
-                        pressed && ui.dim,
+            {compressed ? (
+              <View pointerEvents="none" style={styles.compactMarkers} testID="calendar-compact-markers">
+                {multiDayBars.slice(0, 1).map(({ item, start, end }) => {
+                  const tone = symbolPalette[palette[item.owner]] ?? symbolPalette[0];
+                  return (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.compactBarSlot,
+                        {
+                          left: `${(start * 100) / 7}%`,
+                          width: `${((end - start + 1) * 100) / 7}%`,
+                        },
                       ]}
                     >
-                      <Text
-                        numberOfLines={1}
-                        ellipsizeMode="tail"
-                        style={[styles.mark, { color: symbolPalette[palette[item.owner]]?.ink }]}
+                      <View
+                        style={[
+                          styles.compactBar,
+                          { backgroundColor: tone.fill, borderColor: tone.ink },
+                        ]}
+                      />
+                    </View>
+                  );
+                })}
+                {singleDayByCol.map((colItems, col) => {
+                  if (!colItems.length) return null;
+                  const coveredByBar = multiDayBars.slice(0, 1).some(({ start, end }) => col >= start && col <= end);
+                  return (
+                    <View
+                      key={col}
+                      style={[
+                        styles.compactDotSlot,
+                        {
+                          left: `${(col * 100) / 7}%`,
+                          width: `${100 / 7}%`,
+                          top: coveredByBar ? compactBarHeight + 1 : 0,
+                        },
+                      ]}
+                    >
+                      {colItems.slice(0, 3).map(({ item }) => {
+                        const tone = symbolPalette[palette[item.owner]] ?? symbolPalette[0];
+                        return (
+                          <View
+                            key={item.id}
+                            style={[
+                              styles.compactDot,
+                              { backgroundColor: tone.fill, borderColor: tone.ink },
+                            ]}
+                          />
+                        );
+                      })}
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+              <View pointerEvents="box-none" style={styles.tapes}>
+                {tapes
+                  .filter(({ lane }) => lane < visibleLanes)
+                  .map(({ item, start, end, lane }) => (
+                    <View
+                      key={item.id}
+                      pointerEvents="box-none"
+                      style={[
+                        styles.tapeSlot,
+                        {
+                          left: `${(start * 100) / 7}%`,
+                          width: `${((end - start + 1) * 100) / 7}%`,
+                          top: lane * tapeHeight,
+                          paddingLeft: 1.5,
+                          paddingRight: 1.5,
+                        },
+                      ]}
+                    >
+                      <Pressable
+                        testID="schedule-tape"
+                        accessibilityRole="button"
+                        accessibilityLabel={`${item.title} 일정 열기`}
+                        onPress={() => edit(item)}
+                        style={({ pressed }) => [
+                          styles.tape,
+                          { backgroundColor: symbolPalette[palette[item.owner]]?.fill },
+                          pressed && ui.dim,
+                        ]}
                       >
-                        {item.title}
-                      </Text>
-                    </Pressable>
-                  </View>
-                ))}
-              {overflow.length > 0 && dayHeight >= 96 && (
-                <Text pointerEvents="none" style={[styles.overflow, { top: visibleLanes * tapeHeight }]}>
-                  +{overflow.length}
-                </Text>
-              )}
-            </View>
+                        <Text
+                          numberOfLines={1}
+                          ellipsizeMode="tail"
+                          style={[styles.mark, { color: symbolPalette[palette[item.owner]]?.ink }]}
+                        >
+                          {item.title}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                {overflow.length > 0 && dayHeight >= 96 && (
+                  <Text pointerEvents="none" style={[styles.overflow, { top: visibleLanes * tapeHeight }]}>
+                    +{overflow.length}
+                  </Text>
+                )}
+              </View>
+            )}
           </View>
         );
       })}
     </View>
   );
 
-  const agenda = (
-    <View style={[styles.agenda, columns && ui.grow]}>
-      <View style={styles.monthLine}>
-        <IconButton label="선택일 일정 닫기" icon={X} onPress={() => setShowAgenda(false)} />
+  const agendaItems = (
+    <>
+      <View style={styles.agendaHeaderRow}>
         <View style={ui.grow}>
-          <Text numberOfLines={1} ellipsizeMode="tail" style={ui.label}>
+          <Text numberOfLines={1} ellipsizeMode="tail" style={styles.agendaDateTitle}>
             {fullDateHeader(selected)}
           </Text>
           {holidayName(selected) && (
@@ -248,39 +423,75 @@ export function CoupleCalendar({
             </Text>
           )}
         </View>
-        <IconButton label="선택일 일정 추가" icon={Plus} onPress={() => add(selected)} />
+        {columns && <IconButton label="선택일 일정 닫기" icon={X} onPress={dismissAgenda} />}
       </View>
-      {entries.map((item) => (
-        <Pressable
-          key={item.id}
-          accessibilityRole="button"
-          accessibilityLabel={item.title}
-          onPress={() => edit(item)}
-          style={({ pressed }) => [styles.agendaRow, pressed && ui.pressed]}
-        >
-          <View style={[styles.dot, { backgroundColor: symbolPalette[palette[item.owner]]?.fill, borderColor: symbolPalette[palette[item.owner]]?.ink }]} />
-          <View style={ui.grow}>
-            <Text numberOfLines={1} ellipsizeMode="tail" style={ui.label}>
-              {item.title}
-            </Text>
-            <Text numberOfLines={1} ellipsizeMode="tail" style={ui.muted}>
-              {item.allDay ? '종일' : `${timeLabel(item.start)} – ${timeLabel(item.end)}`}
-              {item.location ? ` · ${item.location}` : ''}
-            </Text>
-          </View>
-          <ChevronRight size={16} color={colors.muted} />
-        </Pressable>
-      ))}
-      {!entries.length && <Text style={[ui.muted, styles.emptyAgenda]}>이 날의 일정이 없어요.</Text>}
-    </View>
+      {entries.map((item) => {
+        const tone = symbolPalette[palette[item.owner]] ?? symbolPalette[0];
+        const subtitle = !item.allDay
+          ? `${timeLabel(item.start)} – ${timeLabel(item.end)}${item.location ? ` · ${item.location}` : ''}`
+          : item.location || '';
+        return (
+          <Pressable
+            key={item.id}
+            accessibilityRole="button"
+            accessibilityLabel={item.title}
+            onPress={() => edit(item)}
+            style={({ pressed }) => [styles.agendaRow, pressed && ui.pressed]}
+          >
+            <View style={[styles.dot, { backgroundColor: tone.fill, borderColor: tone.ink }]} />
+            <View style={ui.grow}>
+              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.agendaTitle}>
+                {item.title}
+              </Text>
+              {!!subtitle && (
+                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.agendaSub}>
+                  {subtitle}
+                </Text>
+              )}
+            </View>
+            <ChevronRight size={20} color="#C4C4C4" strokeWidth={1.8} />
+          </Pressable>
+        );
+      })}
+    </>
   );
 
   return (
-    <View style={ui.grow}>
-      <ScrollView contentContainerStyle={[styles.page, columns && showAgenda && styles.columns]}>
-        {grid}
-        {showAgenda && agenda}
-      </ScrollView>
+    <View style={styles.root}>
+      {compressed ? (
+        <View style={styles.compressedLayout}>
+          <View style={styles.compressedTop}>{grid}</View>
+          <Animated.View
+            testID="calendar-agenda-sheet"
+            style={[styles.agendaSheet, { transform: [{ translateY: sheetDragY }] }]}
+          >
+            <View
+              {...sheetPan.panHandlers}
+              testID="calendar-agenda-handle"
+              style={[styles.agendaHandleZone, webDragStyle]}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="선택일 일정 닫기"
+                onPress={dismissAgenda}
+                style={styles.agendaHandleTap}
+              >
+                <View style={styles.agendaHandleBar} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={styles.agendaSheetContent}>
+              {agendaItems}
+            </ScrollView>
+          </Animated.View>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={[styles.page, columns && showAgenda && styles.columns]}>
+          {grid}
+          {showAgenda && columns && (
+            <View style={[styles.agendaColumn, ui.grow]}>{agendaItems}</View>
+          )}
+        </ScrollView>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="일정 추가"
@@ -305,18 +516,27 @@ export function CoupleCalendar({
   );
 }
 
+const webDragStyle = Platform.OS === 'web'
+  ? ({ touchAction: 'none', userSelect: 'none', cursor: 'ns-resize' } as unknown as ViewStyle)
+  : undefined;
+
 const styles = StyleSheet.create({
+  root: { flex: 1, position: 'relative' },
   page: { paddingHorizontal: 14, paddingBottom: 80 },
   columns: { flexDirection: 'row', gap: 20, alignItems: 'flex-start' },
+  compressedLayout: { flex: 1 },
+  compressedTop: { paddingHorizontal: 14, paddingBottom: 6 },
+  compressedGrid: { paddingBottom: 2 },
   monthLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
   monthHeader: { paddingBottom: 8, minHeight: 60 },
+  monthHeaderCompact: { paddingBottom: 4, minHeight: 46 },
   monthTrigger: { flexShrink: 1, minHeight: touchTarget, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   monthTitle: { flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6 },
   monthValue: { flexDirection: 'row', alignItems: 'center' },
   year: { ...ui.label, fontSize: 15, lineHeight: 22, marginLeft: 14 },
   month: { color: colors.headline, fontFamily: fonts.strong, fontSize: 28, lineHeight: 40, letterSpacing: -0.3 },
   number: { fontFamily: fonts.number, letterSpacing: 0 },
-  week: { flexDirection: 'row' },
+  week: { flexDirection: 'row', position: 'relative' },
   weekBanner: { borderRadius: 10, backgroundColor: '#FFE5F0', marginHorizontal: 4, marginBottom: 4 },
   weekLine: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   weekday: { ...ui.muted, flex: 1, textAlign: 'center', paddingVertical: 6, fontFamily: fonts.strong },
@@ -329,24 +549,96 @@ const styles = StyleSheet.create({
     position: 'absolute', right: 18, bottom: 16, width: 48, height: 48, borderRadius: 24,
     backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center',
     boxShadow: '0px 3px 10px rgba(179, 40, 89, 0.28)',
+    elevation: 6,
+    zIndex: 20,
   },
-  dayNumber: { minWidth: 25, minHeight: 25, justifyContent: 'center', alignItems: 'center', borderRadius: 13 },
+  dayNumber: { minWidth: 26, minHeight: 26, justifyContent: 'center', alignItems: 'center', borderRadius: 13 },
   dayToday: { backgroundColor: '#FFF0F6', borderWidth: 1, borderColor: '#E9B7C9' },
-  daySelected: { backgroundColor: colors.primary },
+  daySelected: { backgroundColor: '#AD2B59' },
   daySelectedText: { color: colors.white },
   tapes: { position: 'absolute', left: 0, right: 0, top: 29, bottom: 0 },
   tapeSlot: { position: 'absolute', height: tapeHeight - 2 },
   tape: { flex: 1, justifyContent: 'center', paddingHorizontal: 3, borderRadius: 0 },
   mark: { fontSize: 9.5, fontFamily: fonts.strong, lineHeight: 11.5, letterSpacing: -0.25, includeFontPadding: false, textAlign: 'center' },
   overflow: { position: 'absolute', right: 4, ...ui.muted, fontSize: 10, lineHeight: 13 },
-  agenda: {
+  compactMarkers: { position: 'absolute', left: 0, right: 0, top: 31, bottom: 0 },
+  compactBarSlot: { position: 'absolute', top: 0, height: compactBarHeight, paddingHorizontal: 4, justifyContent: 'center' },
+  compactBar: { height: 8, borderRadius: 4, borderWidth: 1 },
+  compactDotSlot: { position: 'absolute', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 3, height: compactBarHeight },
+  compactDot: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1 },
+  agendaSheet: {
+    flex: 1,
+    minHeight: 150,
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderColor: '#DADADA',
+    boxShadow: '0px -3px 12px rgba(80, 54, 64, 0.08)',
+    elevation: 8,
+  },
+  agendaHandleZone: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  agendaHandleTap: {
+    paddingHorizontal: 32,
+    paddingVertical: 6,
+  },
+  agendaHandleBar: {
+    width: 58,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#E0E0E0',
+  },
+  agendaSheetContent: {
+    paddingHorizontal: 22,
+    paddingBottom: 80,
+  },
+  agendaColumn: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
     paddingTop: 8,
     marginTop: 10,
     backgroundColor: colors.white,
   },
-  agendaRow: { flexDirection: 'row', alignItems: 'center', minHeight: touchTarget, gap: 10, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 8 },
-  dot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, flexShrink: 0 },
-  emptyAgenda: { paddingHorizontal: 14, paddingVertical: 10 },
+  agendaHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingTop: 4,
+    paddingBottom: 8,
+  },
+  agendaDateTitle: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: '#9A9A9A',
+    letterSpacing: -0.2,
+  },
+  agendaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 54,
+    gap: 10,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: '#EAEAEA',
+  },
+  dot: { width: 15, height: 15, borderRadius: 7.5, borderWidth: 1.2, flexShrink: 0 },
+  agendaTitle: {
+    fontFamily: fonts.strong,
+    fontSize: 17,
+    lineHeight: 23,
+    color: '#2F2F2F',
+    letterSpacing: -0.25,
+  },
+  agendaSub: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 2,
+  },
 });

@@ -80,7 +80,7 @@ function HomePhotoCarousel({
         onPress={() => onOpen(0)}
         style={!columns ? styles.cover : undefined}
       >
-        <PhotoMedia id={ids[0]} mime={media[ids[0]]} portrait />
+        <PhotoMedia id={ids[0]} mime={media[ids[0]]} view frame3x4 />
       </Pressable>
     );
   }
@@ -116,7 +116,7 @@ function HomePhotoCarousel({
               onPress={() => onOpen(idx)}
               style={{ width: photoWidth }}
             >
-              <PhotoMedia id={id} mime={media[id]} portrait />
+              <PhotoMedia id={id} mime={media[id]} view frame3x4 />
             </Pressable>
           ))}
         </ScrollView>
@@ -132,7 +132,7 @@ function HomePhotoCarousel({
               if (!swipedRef.current) onOpen(position);
             }}
           >
-            <PhotoMedia id={ids[position]} mime={media[ids[position]]} portrait />
+            <PhotoMedia id={ids[position]} mime={media[ids[position]]} view frame3x4 />
           </Pressable>
         </View>
       )}
@@ -238,7 +238,7 @@ export function HomeFeed({
               accessibilityRole="button"
               accessibilityLabel={`${authorName} 데이로그 보기`}
               onPress={() => onOpenAuthor(authorIndex)}
-              style={({ pressed }) => [styles.author, pressed && ui.dim]}
+              style={styles.author}
             >
               <View style={styles.authorLine}>
                 <View style={[styles.authorDot, { backgroundColor: tone.fill, borderColor: tone.ink }]} />
@@ -270,7 +270,6 @@ export function HomeFeed({
                 accessibilityRole="button"
                 accessibilityLabel={recent.title}
                 onPress={() => onViewRecord(recent.id)}
-                style={({ pressed }) => pressed && ui.pressed}
               >
                 <Text numberOfLines={1} ellipsizeMode="tail" style={ui.label}>
                   {recent.title}
@@ -288,7 +287,7 @@ export function HomeFeed({
                 accessibilityRole="button"
                 accessibilityLabel={index === 0 ? '코멘트 남기기' : `${recent.title} 코멘트 남기기`}
                 onPress={() => onViewRecord(recent.id, true)}
-                style={({ pressed }) => [styles.commentTarget, pressed && ui.dim]}
+                style={styles.commentTarget}
               >
                 <View style={styles.commentLink}>
                   <Text style={styles.commentLabel}>ㄴ 코멘트 남기기</Text>

@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Calendar, Check, ChevronRight, Crop, EyeOff, Heart, HelpCircle, LayoutGrid, List, PenTool, SquarePen, Trash2, User,
+  ArrowLeftRight, Calendar, Check, ChevronRight, Crop, EyeOff, Heart, HelpCircle, LayoutGrid, List, PenTool, Share2, SquarePen, Trash2, User,
 } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -89,18 +89,22 @@ export function HomeSettingsPopover({
 
 export function HomeProfilePopover({
   active,
+  partnerConnected = false,
   onClose,
   onEditName,
   onOpenPartnerGallery,
   onOpenColors,
+  onOpenPartnerInvite,
   onOpenHelp,
   onSwitchProfile,
 }: {
   active: PersonIndex;
+  partnerConnected?: boolean;
   onClose: () => void;
   onEditName: () => void;
   onOpenPartnerGallery: () => void;
   onOpenColors: () => void;
+  onOpenPartnerInvite: () => void;
   onOpenHelp: () => void;
   onSwitchProfile: () => void;
 }) {
@@ -128,6 +132,14 @@ export function HomeProfilePopover({
             detail="우리만의 상징 색상을 정해요."
             onPress={onOpenColors}
           />
+          {!partnerConnected && (
+            <MenuOption
+              icon={Share2}
+              title="파트너 초대"
+              detail="함께할 사람을 초대해 보세요."
+              onPress={onOpenPartnerInvite}
+            />
+          )}
           <View style={popoverStyles.divider} />
           <MenuOption
             icon={HelpCircle}

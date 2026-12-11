@@ -3,7 +3,7 @@ import {
   Check, Image as ImageIcon, Plus, SquareCheck, Trash2, X,
 } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, Platform } from 'react-native';
 import { removeAsset } from '../../../services/media/media';
 import { Button, colors, fonts, IconButton, Notice, Sheet, SwitchRow, ui } from '../../../shared/ui/ui';
 import {
@@ -47,8 +47,34 @@ export function QuickMemoEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   const writing = useRef(false);
+  const titleInputRef = useRef<TextInput>(null);
   const bodyInputRef = useRef<TextInput>(null);
   const itemRefs = useRef<Record<string, TextInput | null>>({});
+  const lastFocusedRef = useRef<'title' | 'body' | string | null>(null);
+  const restoringFocusRef = useRef(false);
+
+  function restoreActiveInputFocus() {
+    const target = lastFocusedRef.current;
+    if (!target) return;
+    const node = target === 'title' ? titleInputRef.current : target === 'body' ? bodyInputRef.current : itemRefs.current[target];
+    if (!node) return;
+    restoringFocusRef.current = true;
+    requestAnimationFrame(() => {
+      node.focus();
+      requestAnimationFrame(() => {
+        restoringFocusRef.current = false;
+      });
+    });
+  }
+
+  function handleInputFocus(target: 'title' | 'body' | string) {
+    lastFocusedRef.current = target;
+    if (!restoringFocusRef.current) setOpenMenu(null);
+  }
+
+  const keepKeyboardProps = Platform.OS === 'web'
+    ? ({ onPointerDown: (e: { preventDefault: () => void }) => e.preventDefault() } as Record<string, unknown>)
+    : ({ focusable: false } as Record<string, unknown>);
 
   const dirty =
     title !== (memo?.title ?? '') ||
@@ -200,6 +226,7 @@ export function QuickMemoEditor({
                   return (
                     <Pressable
                       key={swatch.value}
+                      {...keepKeyboardProps}
                       accessibilityRole="radio"
                       accessibilityLabel={isBg ? `위젯 배경 ${swatch.label}` : `글씨 색상 ${swatch.label}`}
                       accessibilityState={{ checked: selected }}
@@ -207,6 +234,7 @@ export function QuickMemoEditor({
                         if (isBg) setBackground(swatch.value as MemoBackground);
                         else setTextColor(swatch.value as MemoTextColor);
                         setOpenMenu(null);
+                        restoreActiveInputFocus();
                       }}
                       style={[styles.swatch, { backgroundColor: swatch.value }]}
                     >
@@ -221,7 +249,7 @@ export function QuickMemoEditor({
                 pointerEvents="none"
                 style={[
                   styles.palettePointerDown,
-                  openMenu === 'background' ? styles.palettePointerBg : styles.palettePointerText,
+                  openMenu === 'text' ? styles.palettePointerText : styles.palettePointerBg,
                 ]}
               />
             </View>
@@ -233,6 +261,41 @@ export function QuickMemoEditor({
           {!!error && <Notice text={error} error />}
           <View style={styles.bottomToolbar}>
             <Pressable
+              {...keepKeyboardProps}
+              accessibilityRole="button"
+              accessibilityLabel="글씨 색상"
+              accessibilityState={{ expanded: openMenu === 'text' }}
+              onPress={() => {
+                setOpenMenu((prev) => (prev === 'text' ? null : 'text'));
+                restoreActiveInputFocus();
+              }}
+              style={[styles.toolBtn, openMenu === 'text' && styles.toolBtnActive]}
+            >
+              <View style={styles.textColorIcon}>
+                <Text style={[styles.textColorGlyph, { color: openMenu === 'text' ? colors.primary : textColor }]}>T</Text>
+                <View style={[styles.textColorBar, { backgroundColor: textColor }]} />
+              </View>
+            </Pressable>
+            <Pressable
+              {...keepKeyboardProps}
+              accessibilityRole="button"
+              accessibilityLabel="위젯 배경 색상"
+              accessibilityState={{ expanded: openMenu === 'background' }}
+              onPress={() => {
+                setOpenMenu((prev) => (prev === 'background' ? null : 'background'));
+                restoreActiveInputFocus();
+              }}
+              style={[styles.toolBtn, openMenu === 'background' && styles.toolBtnActive]}
+            >
+              <View style={styles.bgColorIcon}>
+                <ImageIcon size={19} color={openMenu === 'background' ? colors.primary : colors.ink} strokeWidth={1.8} />
+                {background !== '#FFFFFF' && (
+                  <View style={[styles.bgColorDot, { backgroundColor: background }]} />
+                )}
+              </View>
+            </Pressable>
+            <Pressable
+              {...keepKeyboardProps}
               accessibilityRole="button"
               accessibilityLabel="체크리스트 형식"
               accessibilityState={{ selected: checklist }}
@@ -245,32 +308,6 @@ export function QuickMemoEditor({
             >
               <SquareCheck size={19} color={checklist ? colors.primary : colors.ink} strokeWidth={1.8} />
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="위젯 배경 색상"
-              accessibilityState={{ expanded: openMenu === 'background' }}
-              onPress={() => setOpenMenu((prev) => (prev === 'background' ? null : 'background'))}
-              style={[styles.toolBtn, openMenu === 'background' && styles.toolBtnActive]}
-            >
-              <View style={styles.bgColorIcon}>
-                <ImageIcon size={20} color={openMenu === 'background' ? colors.primary : colors.ink} strokeWidth={1.8} />
-                {background !== '#FFFFFF' && (
-                  <View style={[styles.bgColorDot, { backgroundColor: background }]} />
-                )}
-              </View>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="글씨 색상"
-              accessibilityState={{ expanded: openMenu === 'text' }}
-              onPress={() => setOpenMenu((prev) => (prev === 'text' ? null : 'text'))}
-              style={[styles.toolBtn, openMenu === 'text' && styles.toolBtnActive]}
-            >
-              <View style={styles.textColorIcon}>
-                <Text style={[styles.textColorGlyph, { color: textColor }]}>T</Text>
-                <View style={[styles.textColorBar, { backgroundColor: textColor }]} />
-              </View>
-            </Pressable>
           </View>
         </View>
       }
@@ -278,6 +315,7 @@ export function QuickMemoEditor({
 
       <View style={styles.titleRow}>
         <TextInput
+          ref={titleInputRef}
           accessibilityLabel="제목"
           placeholder="제목을 입력하세요."
           placeholderTextColor={colors.muted}
@@ -285,7 +323,7 @@ export function QuickMemoEditor({
           maxLength={80}
           returnKeyType="next"
           blurOnSubmit={false}
-          onFocus={() => setOpenMenu(null)}
+          onFocus={() => handleInputFocus('title')}
           onSubmitEditing={() => {
             if (checklist && items.length > 0) focusItem(items[0].id);
             else bodyInputRef.current?.focus();
@@ -331,7 +369,7 @@ export function QuickMemoEditor({
                 maxLength={80}
                 blurOnSubmit={false}
                 returnKeyType="next"
-                onFocus={() => setOpenMenu(null)}
+                onFocus={() => handleInputFocus(item.id)}
                 onChangeText={(text) => setItems((prev) => prev.map((it) => it.id === item.id ? { ...it, text } : it))}
                 onSubmitEditing={() => insertItemAfter(index)}
                 onKeyPress={({ nativeEvent }) => handleItemKeyPress(index, item, nativeEvent.key)}
@@ -374,7 +412,7 @@ export function QuickMemoEditor({
         accessibilityLabel="내용"
         multiline
         value={body}
-        onFocus={() => setOpenMenu(null)}
+        onFocus={() => handleInputFocus('body')}
         onChangeText={(val) => { setBody(val); setError(''); }}
         placeholder="메모 내용을 입력하세요."
         placeholderTextColor={colors.muted}
@@ -501,23 +539,24 @@ const styles = StyleSheet.create({
     justifyContent: 'space-evenly',
     alignItems: 'center',
     alignSelf: 'center',
-    width: '100%',
-    maxWidth: 260,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#FFF5F9',
-    paddingHorizontal: 12,
-  },
-  toolBtn: {
-    minWidth: 44,
+    width: 164,
     height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 10,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#979797',
+    backgroundColor: colors.white,
     paddingHorizontal: 8,
   },
+  toolBtn: {
+    minWidth: 40,
+    height: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 14,
+    paddingHorizontal: 6,
+  },
   toolBtnActive: {
-    backgroundColor: colors.pressed,
+    backgroundColor: '#FFF0F6',
   },
   bgColorIcon: {
     alignItems: 'center',
@@ -555,14 +594,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderBottomWidth: 1,
     borderRightWidth: 1,
-    borderColor: '#AE2B6C',
+    borderColor: '#DADADA',
     transform: [{ rotate: '45deg' }],
+  },
+  palettePointerText: {
+    transform: [{ translateX: -46 }, { rotate: '45deg' }],
   },
   palettePointerBg: {
     transform: [{ translateX: 0 }, { rotate: '45deg' }],
-  },
-  palettePointerText: {
-    transform: [{ translateX: 66 }, { rotate: '45deg' }],
   },
   paletteBubble: {
     flexDirection: 'row',
@@ -571,11 +610,11 @@ const styles = StyleSheet.create({
     width: 216,
     height: 46,
     gap: 9,
-    borderRadius: 12,
+    borderRadius: 18,
     backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: '#AE2B6C',
-    boxShadow: '0px 4px 12px rgba(92, 48, 66, 0.16)',
+    borderColor: '#DADADA',
+    boxShadow: '0px 3px 10px rgba(80, 54, 64, 0.14)',
   },
   swatch: {
     width: 24,

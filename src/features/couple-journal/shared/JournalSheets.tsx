@@ -1,26 +1,11 @@
 import { setStringAsync } from 'expo-clipboard';
-import { Check, ChevronRight, X } from 'lucide-react-native';
-import { useState } from 'react';
+import { ArrowLeft, Check, Copy, Heart, HelpCircle, Link2, X } from 'lucide-react-native';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { reminderSupported, requestReminders } from '../../../services/reminders/reminders';
-import { dateInput, validDate } from '../../../shared/domain/model';
-import { Button, colors, Field, IconButton, Notice, Sheet, SwitchRow, ui } from '../../../shared/ui/ui';
-import { bubbleMaxLength, type CoupleJournal, type PersonIndex } from '../coupleJournal';
-
-function SettingsRow({ title, open, last = false }: { title: string; open: () => void; last?: boolean }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={open}
-      style={({ pressed }) => [styles.settingsRow, last && styles.settingsRowLast, pressed && ui.pressed]}
-    >
-      <Text numberOfLines={1} ellipsizeMode="tail" style={[ui.label, ui.grow]}>
-        {title}
-      </Text>
-      <ChevronRight size={16} color={colors.muted} />
-    </Pressable>
-  );
-}
+import { dateInput, dateLabel, daysBetween, upcoming, validDate } from '../../../shared/domain/model';
+import { Button, colors, Field, fonts, IconButton, Notice, Sheet, SwitchRow, ui } from '../../../shared/ui/ui';
+import { bubbleMaxLength, type CoupleJournal } from '../coupleJournal';
 
 export function RelationshipEditor({
   data,
@@ -37,8 +22,14 @@ export function RelationshipEditor({
   const [firstDay, setDate] = useState(data.firstDay);
   const [includeFirstDay, countFirst] = useState(data.includeFirstDay);
   const [anniversaryReminder, notify] = useState(data.anniversaryReminder);
+  const [showMilestones, setShowMilestones] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const milestones = useMemo(
+    () => (validDate(firstDay) ? upcoming(firstDay, today) : []),
+    [firstDay, today],
+  );
 
   async function submit() {
     if (!validDate(firstDay)) {
@@ -60,6 +51,40 @@ export function RelationshipEditor({
     }
   }
 
+  if (showMilestones) {
+    return (
+      <Sheet
+        title="기념일 확인하기"
+        close={() => setShowMilestones(false)}
+        headerLeftIcon={ArrowLeft}
+      >
+        {milestones.length ? (
+          <View style={styles.milestoneList}>
+            {milestones.map((item) => {
+              const remain = daysBetween(today, item.date);
+              return (
+                <View key={item.id} style={styles.milestoneRow}>
+                  <View style={styles.milestoneLeft}>
+                    <Heart size={15} color={colors.primary} strokeWidth={1.9} />
+                    <View style={ui.grow}>
+                      <Text style={styles.milestoneTitle}>{item.title}</Text>
+                      <Text style={styles.milestoneDate}>{dateLabel(item.date)}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.milestoneBadge}>
+                    <Text style={styles.milestoneDday}>{remain === 0 ? 'D-DAY' : `D-${remain}`}</Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : (
+          <Notice text="처음 만난 날을 입력하면 다가오는 100일·주년을 자동으로 계산해 보여드려요." />
+        )}
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet
       title="디데이 설정"
@@ -78,6 +103,15 @@ export function RelationshipEditor({
       footer={
         <View style={styles.feedback}>
           {!!error && <Notice text={error} error />}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="기념일 확인하기"
+            onPress={() => setShowMilestones(true)}
+            style={({ pressed }) => [styles.milestoneBar, pressed && ui.pressed]}
+          >
+            <Heart size={18} color={colors.ink} strokeWidth={1.8} />
+            <Text style={styles.milestoneBarText}>기념일 확인하기</Text>
+          </Pressable>
           <Button title="저장" disabled={busy} onPress={() => void submit()} />
         </View>
       }
@@ -143,14 +177,23 @@ export function BubbleEditor({
         </View>
       }
     >
-      <Field
-        label={`캐릭터 말풍선 (${text.length}/${bubbleMaxLength}자)`}
-        value={text}
-        onChangeText={(next) => setText(next.slice(0, bubbleMaxLength))}
-        maxLength={bubbleMaxLength}
-        placeholder="최대 20자로 오늘의 한마디를 남겨요"
-      />
-      <Text style={ui.muted}>비워 두고 저장하면 기본 안내 문구가 표시돼요.</Text>
+      <View style={styles.bubbleFieldWrap}>
+        <Field
+          label="말풍선"
+          value={text}
+          onChangeText={(next) => setText(next.slice(0, bubbleMaxLength))}
+          maxLength={bubbleMaxLength}
+          placeholder="ex) 오늘도 화이팅, 보고싶어"
+          style={styles.profileInput}
+        />
+        <Text style={styles.bubbleCounter}>
+          {text.length}/{bubbleMaxLength}자
+        </Text>
+      </View>
+      <View style={styles.bubbleHintRow}>
+        <HelpCircle size={14} color={colors.subInk} strokeWidth={1.8} />
+        <Text style={styles.bubbleHintText}>비워 두고 저장하면 기본 안내 문구가 표시돼요.</Text>
+      </View>
     </Sheet>
   );
 }
@@ -210,6 +253,66 @@ export function NameEditor({
   );
 }
 
+export function PartnerInviteSheet({
+  coupleName,
+  close,
+  onMarkConnected,
+}: {
+  coupleName: string;
+  close: () => void;
+  onMarkConnected: () => Promise<void>;
+}) {
+  const inviteCode = useMemo(() => {
+    const seed = (coupleName || 'DAYTWO').split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 999999, 1024);
+    return `DAY2-${String(seed).padStart(6, '0')}`;
+  }, [coupleName]);
+  const [feedback, setFeedback] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function copyInvite() {
+    try {
+      const link = `https://daytwo.app/invite/${inviteCode}`;
+      if (!(await setStringAsync(link))) throw new Error('Clipboard unavailable');
+      setFeedback('초대 링크를 복사했어요. (서버 연동 시 실제 초대가 활성화돼요)');
+    } catch {
+      setFeedback('초대 링크를 복사할 수 없어요.');
+    }
+  }
+
+  async function completeConnection() {
+    setBusy(true);
+    try {
+      await onMarkConnected();
+      close();
+    } catch {
+      setFeedback('연결 상태를 저장할 수 없어요.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet title="파트너 초대" close={close} locked={busy} headerLeftIcon={X}>
+      <Notice text="아직 파트너와 연결되지 않았어요. 초대 링크를 보내 함께 데이투를 시작해 보세요." />
+      <View style={styles.inviteCard}>
+        <View style={styles.inviteRow}>
+          <Link2 size={16} color={colors.primary} strokeWidth={1.9} />
+          <Text style={styles.inviteLabel}>내 초대 코드</Text>
+        </View>
+        <Text style={styles.inviteCode}>{inviteCode}</Text>
+      </View>
+      {!!feedback && <Notice text={feedback} />}
+      <Button title="초대 링크 복사" icon={Copy} onPress={() => void copyInvite()} />
+      <Button
+        title="파트너 연결 완료로 전환 (프로토타입)"
+        variant="outline"
+        disabled={busy}
+        onPress={() => void completeConnection()}
+      />
+    </Sheet>
+  );
+}
+
 export function SupportDraft({ close }: { close: () => void }) {
   const [message, setMessage] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -241,47 +344,79 @@ export function SupportDraft({ close }: { close: () => void }) {
   );
 }
 
-export function SettingsSheet({
-  active,
-  close,
-  onOpenRelationship,
-  onOpenColors,
-  onSwitchProfile,
-}: {
-  active: PersonIndex;
-  close: () => void;
-  onOpenRelationship: () => void;
-  onOpenColors: () => void;
-  onSwitchProfile: () => void;
-}) {
-  return (
-    <Sheet title="설정" close={close}>
-      <SettingsRow title="디데이 설정" open={onOpenRelationship} />
-      <SettingsRow title="상징 색상 변경" open={onOpenColors} />
-      <SettingsRow
-        title={active === 1 ? '파트너 프로필로 전환' : '내 프로필로 전환'}
-        last
-        open={onSwitchProfile}
-      />
-    </Sheet>
-  );
-}
-
 const styles = StyleSheet.create({
-  feedback: { gap: 6 },
+  feedback: { gap: 8 },
   profileInput: {
     backgroundColor: '#FFF8FA',
     borderColor: '#5C3042',
-    borderRadius: 16,
-    fontSize: 16,
+    borderRadius: 12,
+    fontSize: 15,
   },
-  settingsRow: {
-    minHeight: 52,
+  milestoneBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
+    backgroundColor: '#F4F4F4',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  milestoneBarText: {
+    fontFamily: fonts.strong,
+    fontSize: 15,
+    color: '#333333',
+    letterSpacing: -0.2,
+  },
+  milestoneList: { gap: 2 },
+  milestoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
   },
-  settingsRowLast: { borderBottomWidth: 0 },
+  milestoneLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  milestoneTitle: { fontFamily: fonts.strong, fontSize: 15, color: colors.ink, letterSpacing: -0.2 },
+  milestoneDate: { fontFamily: fonts.number, fontSize: 12, color: colors.muted, marginTop: 2 },
+  milestoneBadge: {
+    backgroundColor: colors.softPink,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  milestoneDday: { fontFamily: fonts.number, fontSize: 12, color: colors.primary },
+  bubbleFieldWrap: { gap: 4 },
+  bubbleCounter: {
+    alignSelf: 'flex-end',
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: '#4C4C4C',
+  },
+  bubbleHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingTop: 2,
+  },
+  bubbleHintText: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.subInk,
+    letterSpacing: -0.15,
+  },
+  inviteCard: {
+    backgroundColor: colors.paper,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 10,
+    padding: 14,
+    gap: 6,
+    alignItems: 'center',
+  },
+  inviteRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  inviteLabel: { fontFamily: fonts.strong, fontSize: 12.5, color: colors.subInk },
+  inviteCode: { fontFamily: fonts.number, fontSize: 20, color: colors.primary, letterSpacing: 1.2 },
 });

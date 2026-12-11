@@ -90,14 +90,15 @@ export function SymbolColorEditor({
                         })
                       }
                     >
-                      <View
-                        style={[
-                          styles.swatch,
-                          { backgroundColor: fill, borderColor: selected ? colors.primary : ink },
-                          selected && styles.swatchSelected,
-                        ]}
-                      >
-                        {selected && <Check size={20} color={colors.primary} strokeWidth={2.5} />}
+                      <View style={[styles.swatchRing, selected && styles.swatchRingSelected]}>
+                        <View
+                          style={[
+                            styles.swatch,
+                            { backgroundColor: fill, borderColor: selected ? colors.primary : ink },
+                          ]}
+                        >
+                          {selected && <Check size={18} color={colors.primary} strokeWidth={2.5} />}
+                        </View>
                       </View>
                     </Pressable>
                     <Text style={styles.takenLabel}>{takenBy >= 0 ? ownerLabel(takenBy) : ' '}</Text>
@@ -120,19 +121,28 @@ const styles = StyleSheet.create({
   palette: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 },
   swatchCol: { alignItems: 'center', width: touchTarget },
   target: { width: touchTarget, height: touchTarget, justifyContent: 'center', alignItems: 'center' },
-  dim: { opacity: 0.42 },
-  swatch: {
-    width: 36, height: 36, borderRadius: 18, borderWidth: 1,
-    alignItems: 'center', justifyContent: 'center',
+  dim: { opacity: 0.36 },
+  swatchRing: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
-  swatchSelected: {
-    borderWidth: 2,
+  swatchRingSelected: {
+    borderColor: colors.primary,
+  },
+  swatch: {
+    width: 34, height: 34, borderRadius: 17, borderWidth: 1,
+    alignItems: 'center', justifyContent: 'center',
   },
   takenLabel: {
     fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.muted,
-    marginTop: 2,
+    fontSize: 10.5,
+    color: '#BDB5B8',
+    marginTop: 1,
   },
   footer: { gap: 8 },
 });

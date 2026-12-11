@@ -56,12 +56,14 @@ export const PhotoMedia = memo(function PhotoMedia({
   mime,
   view = false,
   portrait = false,
+  frame3x4 = false,
   fill = false,
 }: {
   id?: string;
   mime?: string;
   view?: boolean;
   portrait?: boolean;
+  frame3x4?: boolean;
   fill?: boolean;
 }) {
   const [source, setSource] = useState<{ id: string; uri: string }>();
@@ -91,14 +93,14 @@ export const PhotoMedia = memo(function PhotoMedia({
   }, [id, mime, sample, video, view]);
   const uri = source?.id === id ? source?.uri : undefined;
   return (
-    <View style={[styles.media, portrait && styles.mediaPortrait]}>
+    <View style={[styles.media, portrait && styles.mediaPortrait, frame3x4 && styles.mediaFrame3x4]}>
       {(uri || sample) && !failed && (uri && video && view ? (
         <Movie uri={uri} />
       ) : (
         <Image
           source={sample ?? { uri }}
           accessibilityLabel="기록 사진"
-          resizeMode={view && !fill ? 'contain' : 'cover'}
+          resizeMode={(view && !fill) || frame3x4 ? 'contain' : 'cover'}
           fadeDuration={0}
           style={styles.image}
           onError={() => setFailed(true)}
@@ -218,13 +220,15 @@ export const ZoomablePhoto = memo(function ZoomablePhoto({
   id,
   mime,
   view = true,
-  portrait = true,
-  fill = true,
+  portrait = false,
+  frame3x4 = true,
+  fill = false,
 }: {
   id: string;
   mime?: string;
   view?: boolean;
   portrait?: boolean;
+  frame3x4?: boolean;
   fill?: boolean;
 }) {
   const isVideo = Boolean(mime?.startsWith('video/'));
@@ -273,7 +277,7 @@ export const ZoomablePhoto = memo(function ZoomablePhoto({
   }, [scale, tx, ty, useNative]);
 
   if (isVideo) {
-    return <PhotoMedia id={id} mime={mime} view={view} portrait={portrait} fill={fill} />;
+    return <PhotoMedia id={id} mime={mime} view={view} portrait={portrait} frame3x4={frame3x4} fill={fill} />;
   }
 
   return (
@@ -285,7 +289,7 @@ export const ZoomablePhoto = memo(function ZoomablePhoto({
     >
       <GestureDetector gesture={gesture}>
         <Animated.View style={{ transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}>
-          <PhotoMedia id={id} mime={mime} view={view} portrait={portrait} fill={fill} />
+          <PhotoMedia id={id} mime={mime} view={view} portrait={portrait} frame3x4={frame3x4} fill={fill} />
         </Animated.View>
       </GestureDetector>
       {lightboxOpen && (
@@ -305,6 +309,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   mediaPortrait: { aspectRatio: 4 / 5 },
+  mediaFrame3x4: { aspectRatio: 3 / 4, backgroundColor: '#F2F2F2' },
   image: { width: '100%', height: '100%' },
   zoomElevated: { zIndex: 50, elevation: 16 },
   lightboxRoot: {

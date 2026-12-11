@@ -153,7 +153,7 @@ export function PhotoComposer({
         <ScrollView horizontal contentContainerStyle={styles.previewRow}>
           {ids.map((id, index) => (
             <View key={id} style={styles.preview}>
-              <PhotoMedia id={id} mime={files[id] ?? media[id]} portrait />
+              <PhotoMedia id={id} mime={files[id] ?? media[id]} view frame3x4 />
               <View style={styles.removePreview}>
                 <IconButton
                   label={`${index + 1}번 사진 제거`}

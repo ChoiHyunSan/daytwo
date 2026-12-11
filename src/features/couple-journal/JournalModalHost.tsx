@@ -4,7 +4,7 @@ import { AvatarDressing } from '../avatar/AvatarDressing';
 import { ScheduleEditor } from './calendar/ScheduleEditor';
 import { JournalSearch } from './shared/JournalSearch';
 import {
-  BubbleEditor, NameEditor, RelationshipEditor, SettingsSheet, SupportDraft,
+  BubbleEditor, NameEditor, PartnerInviteSheet, RelationshipEditor, SupportDraft,
 } from './shared/JournalSheets';
 import { PhotoComposer } from './daylog/PhotoComposer';
 import { PhotoDetail } from './daylog/PhotoDetail';
@@ -21,7 +21,7 @@ export type Panel =
   | 'wardrobe'
   | 'memo'
   | 'colors'
-  | 'settings'
+  | 'partnerInvite'
   | 'help';
 
 export function JournalModalHost({
@@ -118,17 +118,11 @@ export function JournalModalHost({
         />
       )}
 
-      {panel === 'settings' && (
-        <SettingsSheet
-          active={data.active}
+      {panel === 'partnerInvite' && (
+        <PartnerInviteSheet
+          coupleName={data.name}
           close={() => setPanel(undefined)}
-          onOpenRelationship={() => setPanel('relationship')}
-          onOpenColors={() => setPanel('colors')}
-          onSwitchProfile={() => {
-            void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 }))
-              .then(() => setPanel(undefined))
-              .catch(() => onError('프로필을 전환할 수 없어요.'));
-          }}
+          onMarkConnected={() => update((old) => ({ ...old, partnerConnected: true }))}
         />
       )}
 
