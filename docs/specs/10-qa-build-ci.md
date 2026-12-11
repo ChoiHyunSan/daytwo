@@ -43,7 +43,7 @@
 | --- | --- | --- | --- |
 | CI | `.github/workflows/ci.yml` | `main` push / PR | `typecheck`, `test:coverage`, `test:coverage:native`, `assets:wardrobe:check` |
 | Release Please | `.github/workflows/release-please.yml` | `main` push | Conventional Commits 기반 Release PR 유지, 머지 시 태그·Release 생성 후 APK 빌드 호출 |
-| Build Android APK | `.github/workflows/build-android-apk.yml` | `main` 코드 push / 수동(`workflow_dispatch`) / 릴리즈 호출 | `production` · `demo` 서명 APK 병렬 빌드, GitHub Releases **`latest`** 사전 릴리즈에 `daytwo-latest.apk`·`daytwo-demo-latest.apk` 즉시 게시(압축 없이 원클릭 다운로드) 및 정식 태그 릴리즈 첨부 |
+| Build Android APK | `.github/workflows/build-android-apk.yml` | `main` 코드 push / 수동(`workflow_dispatch`) / 릴리즈 호출 | `production` · `demo` 서명 APK 및 `.apk.zip` 병렬 생성, GitHub Releases **`latest`** 사전 릴리즈에 `.apk`·`.apk.zip`·`.sha256` 즉시 게시 및 정식 태그 릴리즈 첨부 |
 
 ---
 

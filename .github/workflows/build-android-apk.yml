@@ -150,6 +150,10 @@ jobs:
           DAYTWO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           bash scripts/build-android-apk.sh "${{ matrix.variant }}"
+          for apk in artifacts/android/*.apk; do
+            zip -9 -q -j "${apk}.zip" "$apk"
+            unzip -tq "${apk}.zip"
+          done
           ls -lh artifacts/android/
 
       - name: Upload APK workflow artifact
@@ -158,6 +162,7 @@ jobs:
           name: daytwo-android-${{ matrix.variant }}-apk
           path: |
             artifacts/android/*.apk
+            artifacts/android/*.apk.zip
             artifacts/android/*.sha256
           retention-days: 30
           if-no-files-found: error
@@ -170,7 +175,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           for attempt in 1 2 3; do
-            if gh release upload "$RELEASE_TAG" artifacts/android/*.apk artifacts/android/*.sha256 --clobber; then
+            if gh release upload "$RELEASE_TAG" artifacts/android/*.apk artifacts/android/*.apk.zip artifacts/android/*.sha256 --clobber; then
               exit 0
             fi
             echo "Release upload attempt $attempt failed; retrying..."
@@ -214,14 +219,18 @@ jobs:
           commit_subject="$(git log -1 --pretty=%s)"
           built_at="$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M KST')"
 
-          # Create stable latest aliases so download URLs stay permanent
+          # Create stable latest aliases (.apk and .apk.zip) so download URLs stay permanent
           shopt -s nullglob
           for f in release-assets/daytwo-v*.apk; do
             cp "$f" release-assets/daytwo-latest.apk
+            zip -9 -q -j release-assets/daytwo-latest.apk.zip release-assets/daytwo-latest.apk
+            unzip -tq release-assets/daytwo-latest.apk.zip
             (cd release-assets && sha256sum daytwo-latest.apk > daytwo-latest.apk.sha256)
           done
           for f in release-assets/daytwo-demo-v*.apk; do
             cp "$f" release-assets/daytwo-demo-latest.apk
+            zip -9 -q -j release-assets/daytwo-demo-latest.apk.zip release-assets/daytwo-demo-latest.apk
+            unzip -tq release-assets/daytwo-demo-latest.apk.zip
             (cd release-assets && sha256sum daytwo-demo-latest.apk > daytwo-demo-latest.apk.sha256)
           done
 
@@ -232,7 +241,7 @@ jobs:
 
           notes_file="$RUNNER_TEMP/latest-release-notes.md"
           printf '%s\n' \
-            "최신 \`main\` 브랜치 자동 빌드 APK입니다. 아래 **Assets**에서 \`.apk\` 파일을 눌러 바로 설치할 수 있습니다. (압축 해제 불필요)" \
+            "최신 \`main\` 브랜치 자동 빌드 APK입니다. 아래 **Assets**에서 \`.apk\`(바로 설치) 또는 \`.apk.zip\`(압축본) 파일을 내려받을 수 있습니다." \
             "" \
             "- **앱 버전**: \`v${version}\` (\`${short_sha}\`)" \
             "- **최근 커밋**: ${commit_subject}" \
@@ -240,8 +249,8 @@ jobs:
             "- **지원 ABI**: \`${BUILD_ABIS}\`" \
             "" \
             "### 파일 안내" \
-            "- **\`daytwo-demo-latest.apk\`**: 데모용 앱 (\`데이투 데모\`, 샘플 데이터 포함)" \
-            "- **\`daytwo-latest.apk\`**: 일반 앱 (\`데이투\`, 빈 상태 시작)" \
+            "- **\`daytwo-demo-latest.apk\` / \`daytwo-demo-latest.apk.zip\`**: 데모용 앱 (\`데이투 데모\`, 샘플 데이터 포함)" \
+            "- **\`daytwo-latest.apk\` / \`daytwo-latest.apk.zip\`**: 일반 앱 (\`데이투\`, 빈 상태 시작)" \
             > "$notes_file"
 
           release_title="Latest Build (v${version} · ${short_sha})"
@@ -252,7 +261,7 @@ jobs:
           fi
 
           for attempt in 1 2 3; do
-            if gh release upload latest release-assets/*.apk release-assets/*.sha256 --clobber; then
+            if gh release upload latest release-assets/*.apk release-assets/*.apk.zip release-assets/*.sha256 --clobber; then
               exit 0
             fi
             echo "Latest release upload attempt $attempt failed; retrying..."
