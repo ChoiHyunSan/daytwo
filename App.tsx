@@ -489,7 +489,6 @@ function AppContent() {
                 aria-selected={active}
                 onPress={() => {
                   if (value === tab) {
-                    hapticLight();
                     if (value === 'calendar') {
                       setCalendarFocus((previous) => ({ date: today, revision: (previous?.revision ?? 0) + 1 }));
                     } else {
