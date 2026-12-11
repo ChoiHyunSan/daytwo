@@ -1,11 +1,11 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { defaultSymbolColors, symbolPalette, type Schedule, type SymbolColors } from './coupleJournal';
-import { koreanHolidays, weekdayOf } from '../../shared/domain/holidays';
-import { calendarMonth, shiftMonth, timeLabel } from '../../shared/domain/model';
-import { hapticLight, hapticMedium } from '../../shared/ui/haptics';
-import { colors, fonts, IconButton, touchTarget, ui, useLayout } from '../../shared/ui/ui';
+import { defaultSymbolColors, symbolPalette, type Schedule, type SymbolColors } from '../coupleJournal';
+import { koreanHolidays, weekdayOf } from '../../../shared/domain/holidays';
+import { calendarMonth, shiftMonth, timeLabel } from '../../../shared/domain/model';
+import { hapticLight, hapticMedium } from '../../../shared/ui/haptics';
+import { colors, fonts, IconButton, touchTarget, ui, useLayout } from '../../../shared/ui/ui';
 import { CoupleDatePicker, firstCalendarDate as firstDate, lastCalendarDate as lastDate } from './CoupleDatePicker';
 
 const week = ['일', '월', '화', '수', '목', '금', '토'];
@@ -186,7 +186,7 @@ export function CoupleCalendar({
             <View pointerEvents="box-none" style={styles.tapes}>
               {tapes
                 .filter(({ lane }) => lane < visibleLanes)
-                .map(({ item, start, end, lane, fromPrevious, toNext }) => (
+                .map(({ item, start, end, lane }) => (
                   <View
                     key={item.id}
                     pointerEvents="box-none"
@@ -196,8 +196,8 @@ export function CoupleCalendar({
                         left: `${(start * 100) / 7}%`,
                         width: `${((end - start + 1) * 100) / 7}%`,
                         top: lane * tapeHeight,
-                        paddingLeft: fromPrevious ? 0 : 1.5,
-                        paddingRight: toNext ? 0 : 1.5,
+                        paddingLeft: 1.5,
+                        paddingRight: 1.5,
                       },
                     ]}
                   >
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
   month: { color: colors.headline, fontFamily: fonts.strong, fontSize: 28, lineHeight: 40, letterSpacing: -0.3 },
   number: { fontFamily: fonts.number, letterSpacing: 0 },
   week: { flexDirection: 'row' },
-  weekBanner: { borderRadius: 15, backgroundColor: '#FFE5F0', marginHorizontal: 4, marginBottom: 4 },
+  weekBanner: { borderRadius: 10, backgroundColor: '#FFE5F0', marginHorizontal: 4, marginBottom: 4 },
   weekLine: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   weekday: { ...ui.muted, flex: 1, textAlign: 'center', paddingVertical: 6, fontFamily: fonts.strong },
   holiday: { color: colors.danger },
@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     backgroundColor: colors.white,
   },
-  agendaRow: { flexDirection: 'row', alignItems: 'center', minHeight: touchTarget, gap: 10, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 10 },
+  agendaRow: { flexDirection: 'row', alignItems: 'center', minHeight: touchTarget, gap: 10, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 8 },
   dot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, flexShrink: 0 },
   emptyAgenda: { paddingHorizontal: 14, paddingVertical: 10 },
 });

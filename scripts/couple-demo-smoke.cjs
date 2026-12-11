@@ -58,20 +58,26 @@ async function verify(browser, viewport, capture) {
     );
     await shot('01-home');
 
-    // Speech bubble edit (20-char cap)
+    // Speech bubble edit (short text keeps intact bubble shape, then full 20-char cap check)
     await button('말풍선 한마디 편집').click();
     await dialog.getByRole('heading', { name: '말풍선 한마디', exact: true }).waitFor();
+    await dialog.getByRole('textbox').fill('응');
+    await dialog.getByRole('button', { name: '저장', exact: true }).click();
+    await text('응').waitFor();
+    const shortBubbleBox = await button('말풍선 한마디 편집').boundingBox();
+    assert.ok(shortBubbleBox && shortBubbleBox.width >= 94, 'Short speech bubble must preserve minimum width without breaking shape');
+    await button('말풍선 한마디 편집').click();
     await dialog.getByRole('textbox').fill('오늘도 데이투와 함께!');
     await dialog.getByRole('button', { name: '저장', exact: true }).click();
     await text('오늘도 데이투와 함께!').waitFor();
 
-    // Home settings popover + Drag & Drop reorder + Resize (Figma 홈 4)
+    // Home settings popover + Drag & Drop reorder + Resize (bottom-center circular confirm button)
     const quickMemoBefore = await button('빠른 메모').boundingBox();
     await button('홈 설정').click();
     await text('메모 위젯의 순서를 변경해요.').waitFor();
     await shot('02-home-settings');
     await page.getByText('순서 변경', { exact: true }).click();
-    await text('위젯을 끌어 원하는 위치에 놓으세요').waitFor();
+    await page.getByTestId('edit-mode-confirm').waitFor();
     await shot('02b-home-drag-mode');
     const quickMemoDuring = await button('빠른 메모').boundingBox();
     assert.ok(quickMemoBefore && quickMemoDuring);
@@ -94,26 +100,27 @@ async function verify(browser, viewport, capture) {
         assert.ok(Math.abs(secondAfter.x - firstBox.x) < 12, 'Dragged memo should swap columns cleanly on Home');
       }
     }
-    await button('완료').click();
+    await page.getByTestId('edit-mode-confirm').click();
 
     // Home resize mode check (border drag snaps 46 / 100 / 154)
     await button('홈 설정').click();
     await page.getByText('크기 변경', { exact: true }).click();
-    await text('위젯 아래 테두리를 위아래로 끌어 크기를 조절하세요').waitFor();
+    await page.getByTestId('edit-mode-confirm').waitFor();
     await shot('02c-home-resize-mode');
     const homeResizeHandle = page.getByTestId('resize-border-memo-sauce');
     await homeResizeHandle.scrollIntoViewIfNeeded();
     const hrBefore = await homeResizeHandle.boundingBox();
     assert.ok(hrBefore);
     const homeDragDy = hrBefore.y + 65 > viewport.height - 64 ? -65 : 65;
-    await page.mouse.move(hrBefore.x + hrBefore.width / 2, hrBefore.y + hrBefore.height / 2);
+    const hrDragX = hrBefore.x + Math.min(28, hrBefore.width * 0.25);
+    await page.mouse.move(hrDragX, hrBefore.y + hrBefore.height / 2);
     await page.mouse.down();
-    await page.mouse.move(hrBefore.x + hrBefore.width / 2, hrBefore.y + hrBefore.height / 2 + homeDragDy, { steps: 8 });
+    await page.mouse.move(hrDragX, hrBefore.y + hrBefore.height / 2 + homeDragDy, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(100);
     const hrAfter = await homeResizeHandle.boundingBox();
     assert.ok(hrAfter && Math.abs(hrAfter.y - hrBefore.y) > 30, 'Home widget bottom border drag should resize height');
-    await button('완료').click();
+    await page.getByTestId('edit-mode-confirm').click();
 
     // Long-press on a widget automatically enters reorder mode
     const sauceTitle = button('떡꼬치 소스 😋 메모 열기');
@@ -124,8 +131,8 @@ async function verify(browser, viewport, capture) {
     await page.mouse.down();
     await page.waitForTimeout(540);
     await page.mouse.up();
-    await text('위젯을 끌어 원하는 위치에 놓으세요').waitFor();
-    await button('완료').click();
+    await page.getByTestId('edit-mode-confirm').waitFor();
+    await page.getByTestId('edit-mode-confirm').click();
 
     // Feed sort popover (Figma 홈 3) & multi-photo swipe on Home feed
     const nextPhotoBtn = button('즐거웠던 롯데월드 데이트! 💏 🎠 다음 사진');
@@ -165,65 +172,78 @@ async function verify(browser, viewport, capture) {
     await shot('13-symbol-colors');
     await close();
 
-    // Unified Memo Editor (Figma v5 메모 2~4: font dropdown 15~19, 6-color bg & text palettes)
+    // Unified Memo Editor (bottom 3-button bar, overlay palette without layout shift, title-only text color)
     await button('빠른 메모').click();
-    await field('제목').fill('주말 메모');
-    await field('내용').fill('다음에 가 볼 카페 정리하기');
-    await dialog.getByRole('button', { name: '글자 크기 15', exact: true }).click();
-    await dialog.getByRole('radio', { name: '글자 크기 17 선택', exact: true }).click();
+    const titleField = field('제목');
+    const bodyField = field('내용');
+    await titleField.fill('주말 메모');
+    await bodyField.fill('다음에 가 볼 카페 정리하기');
+    assert.equal(await dialog.getByRole('button', { name: '굵게', exact: true }).count(), 0);
+    const titleBeforePalette = await titleField.boundingBox();
     await dialog.getByRole('button', { name: '위젯 배경 색상', exact: true }).click();
     await dialog.getByRole('radio', { name: '위젯 배경 화이트', exact: true }).waitFor();
+    const titleDuringPalette = await titleField.boundingBox();
+    assert.ok(
+      titleBeforePalette && titleDuringPalette && Math.abs(titleDuringPalette.y - titleBeforePalette.y) < 2,
+      'Opening color palette overlay must not shift editor UI',
+    );
     await dialog.getByRole('radio', { name: '위젯 배경 크림', exact: true }).click();
     await dialog.getByRole('button', { name: '글씨 색상', exact: true }).click();
     await dialog.getByRole('radio', { name: '글씨 색상 기본', exact: true }).waitFor();
     await shot('04-memo-editor');
     await dialog.getByRole('radio', { name: '글씨 색상 레드', exact: true }).click();
-    await dialog.getByRole('button', { name: '메모 저장', exact: true }).last().click();
+    const bodyTextColor = await bodyField.evaluate((el) => getComputedStyle(el).color);
+    const titleTextColor = await titleField.evaluate((el) => getComputedStyle(el).color);
+    assert.equal(bodyTextColor, 'rgb(0, 0, 0)', 'Memo body text must stay fixed black');
+    assert.equal(titleTextColor, 'rgb(170, 65, 65)', 'Memo title text must apply selected color');
+    await dialog.getByRole('button', { name: '메모 저장', exact: true }).click();
 
-    // 4th tab: Memo Board (Figma v5 메모 1, 6)
+    // 4th tab: Memo Board (stars hidden by default; shown only via gear -> 홈탭 설정)
     await tab('메모').click();
     await page.getByRole('heading', { name: '메모', exact: true }).waitFor();
     await shot('05-memo-board');
+    assert.equal(await button('주말 메모 홈에 표시').count(), 0, 'Stars must be hidden in normal Memo Board view');
     // Custom category add & filter check
     await button('카테고리 추가').click();
     await field('새 카테고리 이름').fill('여행');
     await button('카테고리 저장').click();
     await button('여행 카테고리').waitFor();
     await button('전체 카테고리').click();
-    // Direct star toggle on memo card controls Home visibility (expanded, collapsed, and long-body cards)
+
+    // Open gear menu -> 홈탭 설정 shows stars & bottom-center confirm button
+    await button('메모 위젯 설정').click();
+    await text('위젯 순서를 바꿔보세요.').waitFor();
+    await shot('06-memo-board-menu');
+    await page.getByText('홈탭 설정', { exact: true }).click();
+    await page.getByTestId('edit-mode-confirm').waitFor();
     await button('주말 메모 홈에 표시').click();
     await button('주말 메모 홈 표시 해제').waitFor();
     await button('주말 메모 홈 표시 해제').click();
 
-    // Collapsed 46px card: star must be visible, tappable, and non-overlapping with title & expand chevron
+    // Collapsed 46px card in 홈탭 설정 mode: star must not overlap title
     const bucketStar = button('💪 버킷리스트 홈에 표시');
     const bucketTitle = button('💪 버킷리스트 메모 열기');
-    const bucketChevron = button('💪 버킷리스트 메모 펼치기');
     await bucketStar.scrollIntoViewIfNeeded();
-    const [bStarBox, bTitleBox, bChevBox] = await Promise.all([
-      bucketStar.boundingBox(),
-      bucketTitle.boundingBox(),
-      bucketChevron.boundingBox(),
-    ]);
-    assert.ok(bStarBox && bTitleBox && bChevBox, 'collapsed memo star/title/chevron must have bounding boxes');
+    const [bStarBox, bTitleBox] = await Promise.all([bucketStar.boundingBox(), bucketTitle.boundingBox()]);
+    assert.ok(bStarBox && bTitleBox, 'collapsed memo star/title must have bounding boxes');
     assert.ok(bTitleBox.x + bTitleBox.width <= bStarBox.x + 1, 'collapsed memo title must not overlap star');
-    assert.ok(bStarBox.x + bStarBox.width <= bChevBox.x + 1, 'collapsed memo star must not overlap expand chevron');
     await bucketStar.click();
     await button('💪 버킷리스트 홈 표시 해제').waitFor();
     await button('💪 버킷리스트 홈 표시 해제').click();
 
-    // Long body card: star footer must sit strictly below body text with zero overlap
+    // Long body card in 홈탭 설정 mode: star footer sits below body text
     const routineStar = button('헬스 루틴 🏋️ 홈에 표시');
     const routineBody = button('헬스 루틴 🏋️ 내용 편집');
     await routineStar.scrollIntoViewIfNeeded();
     const [rStarBox, rBodyBox] = await Promise.all([routineStar.boundingBox(), routineBody.boundingBox()]);
     assert.ok(rStarBox && rBodyBox, 'long-body memo star & body must have bounding boxes');
     assert.ok(rStarBox.y >= rBodyBox.y + rBodyBox.height - 1, 'long-body memo star must sit below body text');
+    await page.getByTestId('edit-mode-confirm').click();
+    assert.equal(await button('주말 메모 홈에 표시').count(), 0, 'Stars must hide after exiting 홈탭 설정');
+
     await button('메모 위젯 설정').click();
-    await text('위젯 순서를 바꿔보세요.').waitFor();
-    await shot('06-memo-board-menu');
     await page.getByText('순서 변경', { exact: true }).click();
-    await text('위젯을 끌어 원하는 위치에 놓으세요').waitFor();
+    await page.getByTestId('edit-mode-confirm').waitFor();
     const boardDragA = page.getByTestId('draggable-memo-memo-movies');
     const boardDragB = page.getByTestId('draggable-memo-memo-sauce');
     await boardDragB.scrollIntoViewIfNeeded();
@@ -236,7 +256,7 @@ async function verify(browser, viewport, capture) {
       await page.mouse.move(baBox.x + baBox.width / 2, baBox.y + baBox.height / 2, { steps: 10 });
       await page.mouse.up();
     }
-    await button('완료').click();
+    await page.getByTestId('edit-mode-confirm').click();
 
     await button('메모 위젯 설정').click();
     await page.getByText('크기 변경', { exact: true }).click();
@@ -245,18 +265,30 @@ async function verify(browser, viewport, capture) {
     const hBox = await borderHandle.boundingBox();
     assert.ok(hBox);
     const boardDragDy = hBox.y + 65 > viewport.height - 64 ? -65 : 65;
-    await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2);
+    const bDragX = hBox.x + Math.min(28, hBox.width * 0.25);
+    await page.mouse.move(bDragX, hBox.y + hBox.height / 2);
     await page.mouse.down();
-    await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2 + boardDragDy, { steps: 8 });
+    await page.mouse.move(bDragX, hBox.y + hBox.height / 2 + boardDragDy, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(100);
     const hBoxAfter = await borderHandle.boundingBox();
     assert.ok(hBoxAfter && Math.abs(hBoxAfter.y - hBox.y) > 30, 'Memo board widget bottom border drag should resize height');
-    await button('완료').click();
+    await page.getByTestId('edit-mode-confirm').click();
 
-    // Calendar & Schedule Editor & Settings & Search (Figma 캘린더 1~7)
+    // Calendar & Schedule Editor & Settings & Search (verify Dec 13 multi-day tape aligns flush with single-day tape)
     await tab('캘린더').click();
     await button('연도와 월 선택').waitFor();
+    const osakaWeek2 = page.getByRole('button', { name: '일본 오사카 여행 일정 열기', exact: true }).last();
+    const dinnerTape = page.getByRole('button', { name: '회식 일정 열기', exact: true }).first();
+    if (await dinnerTape.count() > 0 && await osakaWeek2.count() > 0) {
+      const [osakaBox, dinnerBox] = await Promise.all([osakaWeek2.boundingBox(), dinnerTape.boundingBox()]);
+      if (osakaBox && dinnerBox && Math.abs(osakaBox.y - dinnerBox.y) < 30) {
+        assert.ok(
+          Math.abs(osakaBox.x - dinnerBox.x) <= 1.5,
+          `Week-continuation tape must align flush with single-day tape (osaka=${osakaBox.x}, dinner=${dinnerBox.x})`,
+        );
+      }
+    }
     await shot('07-calendar');
     await button('설정').click();
     await dialog.getByRole('heading', { name: '설정', exact: true }).waitFor();
@@ -331,15 +363,35 @@ async function verify(browser, viewport, capture) {
     assert.equal(await button('기록 추가').count(), 0);
     await shot('10b-daylog-partner');
 
-    // Avatar Dressing from Home (male + female couple set + space background)
+    // Avatar Dressing from Home (11 categories, non-destructive cap & outfit, 4 illustrated backgrounds)
     await tab('홈').click();
     await button('아바타 꾸미기').click();
     const mannequin = page.getByTestId('mannequin');
     await mannequin.waitFor({ state: 'visible' });
     await shot('14-avatar-dressing');
     await page.getByRole('radio', { name: '앞머리 5', exact: true }).click();
+    // Non-destructive full outfit check
+    await dialog.getByRole('tab', { name: '전신 의상', exact: true }).click();
+    await dialog.getByRole('radio', { name: '공주 드레스', exact: true }).click();
+    await dialog.getByRole('tab', { name: '상의', exact: true }).click();
+    await dialog.getByTestId('wardrobe-override-banner').waitFor();
+    await dialog.getByRole('button', { name: '전신 의상 벗기', exact: true }).click();
+    assert.equal(await dialog.getByTestId('wardrobe-override-banner').count(), 0);
+    // Non-destructive cap check
+    await dialog.getByRole('tab', { name: '악세사리', exact: true }).click();
+    await dialog.getByRole('radio', { name: '캡모자', exact: true }).click();
+    await dialog.getByRole('tab', { name: '앞머리', exact: true }).click();
+    await dialog.getByTestId('wardrobe-override-banner').waitFor();
+    await dialog.getByRole('button', { name: '캡모자 벗기', exact: true }).click();
+    assert.equal(await dialog.getByTestId('wardrobe-override-banner').count(), 0);
+    assert.equal(await dialog.getByRole('radio', { name: '앞머리 5', exact: true }).getAttribute('aria-checked'), 'true');
+    // Male kit edit
     await button('남자 캐릭터').click();
     await page.getByRole('radio', { name: '앞머리 3', exact: true }).click();
+    // Background picker (4 official illustrated backgrounds + solid colors)
+    await dialog.getByRole('tab', { name: '배경', exact: true }).click();
+    await dialog.getByRole('radio', { name: '고양이 배경', exact: true }).click();
+    await shot('14b-avatar-backgrounds');
     await button('코디 저장하기').click();
     await page.waitForTimeout(150);
     await shot('01b-home-custom-outfit');

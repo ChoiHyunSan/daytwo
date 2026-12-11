@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, fonts, ui, type Icon } from '../../shared/ui/ui';
+import { colors, fonts, ui, type Icon } from '../../../shared/ui/ui';
 
 export function MenuOption({
   title,

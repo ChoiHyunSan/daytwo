@@ -1,14 +1,14 @@
-import { Crop, LayoutGrid, Plus, SquarePen, Star, Trash2, X } from 'lucide-react-native';
+import { Check, Crop, LayoutGrid, Plus, SquarePen, Star, Trash2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { PullToRefresh } from '../../shared/ui/PullToRefresh';
-import { Button, colors, fonts, ui, useLayout } from '../../shared/ui/ui';
-import { widgetVerticalGap, type MemoNote, type WidgetSize } from './coupleJournal';
+import { PullToRefresh } from '../../../shared/ui/PullToRefresh';
+import { Button, colors, fonts, ui, useLayout } from '../../../shared/ui/ui';
+import { widgetVerticalGap, type MemoNote, type WidgetSize } from '../coupleJournal';
 import { DraggableWidgetGrid } from './DraggableWidgetGrid';
 import { MemoCard, type WidgetEditMode } from './MemoCard';
-import { MenuOption, popoverStyles } from './MenuOption';
+import { MenuOption, popoverStyles } from '../shared/MenuOption';
 
-export { MemoCard, MenuOption, popoverStyles, type WidgetEditMode };
+export type { WidgetEditMode };
 
 export function MemoBoard({
   memos,
@@ -86,13 +86,6 @@ export function MemoBoard({
   const leftColumn = twoColumns ? filtered.filter((_, index) => index % 2 === 0) : filtered;
   const rightColumn = twoColumns ? filtered.filter((_, index) => index % 2 === 1) : [];
 
-  const editModeTitles: Record<Exclude<WidgetEditMode, null>, string> = {
-    reorder: '위젯을 끌어 원하는 위치에 놓으세요',
-    resize: '위젯 아래 테두리를 위아래로 끌어 크기를 조절하세요',
-    delete: '삭제할 위젯을 선택하세요',
-    pin: '홈 화면에 표시할 위젯을 선택하세요',
-  };
-
   function selectMenuMode(next: Exclude<WidgetEditMode, null>) {
     setMenuOpen(false);
     setEditMode((current) => (current === next ? null : next));
@@ -161,8 +154,8 @@ export function MemoBoard({
               />
               <MenuOption
                 icon={Star}
-                title="홈탭 즐겨찾기"
-                detail="홈 화면에서 바로 확인해요."
+                title="홈탭 설정"
+                detail="홈 화면에 표시할 메모를 별표로 선택해요."
                 active={editMode === 'pin'}
                 onPress={() => selectMenuMode('pin')}
               />
@@ -276,15 +269,6 @@ export function MemoBoard({
           </View>
         )}
 
-        {editMode && (
-          <View style={styles.editBanner}>
-            <Text style={[ui.label, ui.grow]}>{editModeTitles[editMode]}</Text>
-            <Pressable accessibilityRole="button" onPress={() => setEditMode(null)} style={styles.donePill}>
-              <Text style={styles.donePillText}>완료</Text>
-            </Pressable>
-          </View>
-        )}
-
         {confirmDelete && (
           <View style={styles.deleteConfirm}>
             <Text style={ui.label} numberOfLines={1} ellipsizeMode="tail">
@@ -336,7 +320,17 @@ export function MemoBoard({
         )}
       </PullToRefresh>
 
-      {!editMode && (
+      {editMode ? (
+        <Pressable
+          testID="edit-mode-confirm"
+          accessibilityRole="button"
+          accessibilityLabel="완료"
+          onPress={() => setEditMode(null)}
+          style={({ pressed }) => [styles.editConfirmFab, pressed && ui.primaryPressed]}
+        >
+          <Check size={24} color={colors.white} strokeWidth={2.4} />
+        </Pressable>
+      ) : (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="메모 추가"
@@ -394,7 +388,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: 32,
-    borderRadius: 19,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: '#C89EB1',
     backgroundColor: colors.white,
@@ -427,9 +421,9 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   addCategoryBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 26,
+    height: 26,
+    borderRadius: 7,
     borderWidth: 1,
     borderColor: '#B75E7D',
     backgroundColor: '#FFF3F8',
@@ -441,7 +435,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     padding: 8,
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.paper,
@@ -462,19 +456,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  editBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: colors.softPink,
-  },
   donePill: {
     paddingHorizontal: 11,
     paddingVertical: 5,
-    borderRadius: 10,
+    borderRadius: 7,
     backgroundColor: colors.primary,
   },
   donePillText: {
@@ -484,7 +469,7 @@ const styles = StyleSheet.create({
   },
   deleteConfirm: {
     padding: 12,
-    borderRadius: 14,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: '#F0C0C6',
     backgroundColor: '#FFF7F8',
@@ -510,6 +495,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 42,
     gap: 12,
+  },
+  editConfirmFab: {
+    position: 'absolute',
+    bottom: 20,
+    alignSelf: 'center',
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0px 4px 14px rgba(179, 40, 89, 0.32)',
+    elevation: 6,
+    zIndex: 30,
   },
   fab: {
     position: 'absolute',

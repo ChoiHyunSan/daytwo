@@ -1,8 +1,8 @@
 import { GripHorizontal } from 'lucide-react-native';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View, type LayoutRectangle, type ViewStyle } from 'react-native';
-import { colors } from '../../shared/ui/ui';
-import { widgetVerticalGap, type MemoNote } from './coupleJournal';
+import { colors } from '../../../shared/ui/ui';
+import { widgetVerticalGap, type MemoNote } from '../coupleJournal';
 
 type Rect = { x: number; y: number; width: number; height: number };
 

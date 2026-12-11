@@ -1,12 +1,26 @@
 import { setStringAsync } from 'expo-clipboard';
-import { Check, X } from 'lucide-react-native';
+import { Check, ChevronRight, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { reminderSupported, requestReminders } from '../../services/reminders/reminders';
-import { dateInput, validDate } from '../../shared/domain/model';
-import { Button, colors, Field, IconButton, Notice, Sheet, SwitchRow, ui } from '../../shared/ui/ui';
-import { bubbleMaxLength, type CoupleJournal, type PersonIndex } from './coupleJournal';
-import { ProfileRow } from './ProfileTab';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { reminderSupported, requestReminders } from '../../../services/reminders/reminders';
+import { dateInput, validDate } from '../../../shared/domain/model';
+import { Button, colors, Field, IconButton, Notice, Sheet, SwitchRow, ui } from '../../../shared/ui/ui';
+import { bubbleMaxLength, type CoupleJournal, type PersonIndex } from '../coupleJournal';
+
+function SettingsRow({ title, open, last = false }: { title: string; open: () => void; last?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={open}
+      style={({ pressed }) => [styles.settingsRow, last && styles.settingsRowLast, pressed && ui.pressed]}
+    >
+      <Text numberOfLines={1} ellipsizeMode="tail" style={[ui.label, ui.grow]}>
+        {title}
+      </Text>
+      <ChevronRight size={16} color={colors.muted} />
+    </Pressable>
+  );
+}
 
 export function RelationshipEditor({
   data,
@@ -242,9 +256,9 @@ export function SettingsSheet({
 }) {
   return (
     <Sheet title="설정" close={close}>
-      <ProfileRow title="디데이 설정" open={onOpenRelationship} />
-      <ProfileRow title="상징 색상 변경" open={onOpenColors} />
-      <ProfileRow
+      <SettingsRow title="디데이 설정" open={onOpenRelationship} />
+      <SettingsRow title="상징 색상 변경" open={onOpenColors} />
+      <SettingsRow
         title={active === 1 ? '파트너 프로필로 전환' : '내 프로필로 전환'}
         last
         open={onSwitchProfile}
@@ -261,4 +275,13 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     fontSize: 16,
   },
+  settingsRow: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  settingsRowLast: { borderBottomWidth: 0 },
 });

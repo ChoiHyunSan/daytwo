@@ -5,14 +5,14 @@ import { Download, MapPin, MessageCircle, MoreHorizontal, Share2, SquarePen, Tra
 import { useMemo, useRef, useState, type RefObject } from 'react';
 import { PanResponder, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
-import { isDemo } from '../../config/appVariant';
-import { localSource, releaseSource } from '../../services/media/media';
-import { weekdayOf } from '../../shared/domain/holidays';
-import { dateLabel, type DaylogEntry } from '../../shared/domain/model';
-import { colors, fonts, IconButton, touchTarget, ui, useLayout } from '../../shared/ui/ui';
-import { coupleDemoMedia } from './coupleDemoMedia';
-import { symbolPalette, type PersonIndex, type PhotoComment, type SymbolColors } from './coupleJournal';
-import { PhotoMedia } from './PhotoMedia';
+import { isDemo } from '../../../config/appVariant';
+import { localSource, releaseSource } from '../../../services/media/media';
+import { weekdayOf } from '../../../shared/domain/holidays';
+import { dateLabel, type DaylogEntry } from '../../../shared/domain/model';
+import { colors, fonts, IconButton, touchTarget, ui, useLayout } from '../../../shared/ui/ui';
+import { coupleDemoMedia } from '../coupleDemoMedia';
+import { symbolPalette, type PersonIndex, type PhotoComment, type SymbolColors } from '../coupleJournal';
+import { ZoomablePhoto } from './PhotoMedia';
 
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -71,7 +71,7 @@ function NativePhotoPager({
           importantForAccessibility={index === position ? 'auto' : 'no-hide-descendants'}
         >
           {(index === position || (Math.abs(index - position) <= 1 && !media[id]?.startsWith('video/'))) && (
-            <PhotoMedia id={id} mime={media[id]} view portrait fill />
+            <ZoomablePhoto id={id} mime={media[id]} view portrait fill />
           )}
         </View>
       ))}
@@ -322,7 +322,7 @@ export function DaylogFeedCard({
               {...(photoCount > 1 && !media[id]?.startsWith('video/') ? swipe.panHandlers : undefined)}
               style={Platform.OS === 'web' && photoCount > 1 ? styles.photoSwipe : undefined}
             >
-              <PhotoMedia id={id} mime={media[id]} view portrait fill />
+              <ZoomablePhoto id={id} mime={media[id]} view portrait fill />
             </View>
           )}
           {position > 0 && <PhotoArrow onPress={() => movePhoto(-1)} />}

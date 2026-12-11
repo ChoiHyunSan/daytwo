@@ -1,15 +1,15 @@
 import { reminderSupported, requestReminders } from '../../services/reminders/reminders';
 import type { DaylogEntry } from '../../shared/domain/model';
 import { AvatarDressing } from '../avatar/AvatarDressing';
-import { ScheduleEditor } from './CoupleLists';
-import { JournalSearch } from './JournalSearch';
+import { ScheduleEditor } from './calendar/ScheduleEditor';
+import { JournalSearch } from './shared/JournalSearch';
 import {
   BubbleEditor, NameEditor, RelationshipEditor, SettingsSheet, SupportDraft,
-} from './JournalSheets';
-import { PhotoComposer } from './PhotoComposer';
-import { PhotoDetail } from './PhotoDetail';
-import { QuickMemoEditor } from './QuickMemoEditor';
-import { SymbolColorEditor } from './SymbolColorEditor';
+} from './shared/JournalSheets';
+import { PhotoComposer } from './daylog/PhotoComposer';
+import { PhotoDetail } from './daylog/PhotoDetail';
+import { QuickMemoEditor } from './memos/QuickMemoEditor';
+import { SymbolColorEditor } from './shared/SymbolColorEditor';
 import type {
   CoupleJournal, MemoNote, PersonIndex, Schedule, SearchScope, SymbolColors,
 } from './coupleJournal';

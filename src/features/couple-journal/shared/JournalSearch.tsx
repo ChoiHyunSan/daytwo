@@ -1,9 +1,9 @@
 import { Search, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, colors, fonts, IconButton, Sheet, touchTarget, ui } from '../../shared/ui/ui';
-import { weekdayOf } from '../../shared/domain/holidays';
-import { symbolPalette, type SearchScope } from './coupleJournal';
+import { Button, colors, fonts, IconButton, Sheet, touchTarget, ui } from '../../../shared/ui/ui';
+import { weekdayOf } from '../../../shared/domain/holidays';
+import { symbolPalette, type SearchScope } from '../coupleJournal';
 
 const fullWeek = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 function formatFullDate(date: string) {

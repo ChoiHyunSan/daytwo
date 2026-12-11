@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | **문서 ID** | `CAL` |
-| **관련 코드** | `src/features/couple-journal/CoupleCalendar.tsx`, `src/features/couple-journal/CoupleLists.tsx`, `src/features/couple-journal/CoupleDatePicker.tsx`, `src/shared/domain/holidays.ts` |
+| **관련 코드** | `src/features/couple-journal/calendar/CoupleCalendar.tsx`, `src/features/couple-journal/calendar/ScheduleEditor.tsx`, `src/features/couple-journal/calendar/CoupleDatePicker.tsx`, `src/shared/domain/holidays.ts` |
 | **디자인 기준** | Figma v4/v5 `캘린더 1`, `캘린더 2` / [01-design-system.md](01-design-system.md) |
 | **최종 갱신** | `2026-12-11` |
 
@@ -21,7 +21,7 @@
 | ID | 영역 | 규칙 | 비고 / 제약 |
 | --- | --- | --- | --- |
 | `CAL-01` | 월간 그리드 · 공휴일 | 상단 `YYYY년` + `< N월 ▾ >` 헤더, 일~토 요일 배너, 4~6주 가변 높이 셀. 한국 공휴일(`koreanHolidays`)·일요일 빨간색, 토요일 파란색, 오늘 원형 링 표시. | `N월 ▾` 탭 시 `CoupleDatePicker`(월 선택 모드) 열기. |
-| `CAL-02` | 다일 일정 직각 테이프 | 높이 `14px`, **모서리 라운딩 없음(`borderRadius: 0`)**. 주 단위 레인 자동 배치(최대 3레인, 초과 시 `+N`). 시작/종료 경계에 `1.5px` 여백을 두어 인접한 별도 일정 간 미세 간격 유지. | 색상은 `symbolPalette[palette[item.owner]]` (`fill`/`ink`) 사용. |
+| `CAL-02` | 다일 일정 직각 테이프 | 높이 `14px`, **모서리 라운딩 없음(`borderRadius: 0`)**. 주 단위 레인 자동 배치(최대 3레인, 초과 시 `+N`). 주 경계(이전/다음 주 연속)를 포함한 모든 세그먼트 양 끝에 동일한 `1.5px` 여백을 적용해 다일 연속 테이프와 단발 일정 테이프의 좌우 끝선이 정확히 일치하도록 유지(같은 주 내부 날짜 사이는 빈틈없이 연속). | 색상은 `symbolPalette[palette[item.owner]]` (`fill`/`ink`) 사용. |
 | `CAL-03` | 선택일 아젠다 패널 | 날짜 선택 시 하단(넓은 화면 `columns`에서는 우측)에 `YYYY년 M월 D일 요일` 헤더, 공휴일명, 해당 날짜 일정 목록(종일 우선→시작 시간순), `+` 추가 버튼 표시. | 일정 탭 시 `ScheduleEditor` 편집 열기. |
 | `CAL-04` | 일정 편집 헤더 · 제목 | Figma `캘린더 2` 1:1 구성: 좌측 `X` 닫기, 우측 `Check` 저장, 제목 입력(최대 100자). | 빈 제목 저장 차단. |
 | `CAL-05` | 종일 · 날짜 · 시간 선택 | `종일` 스위치, `시작일(YY.M.D(요)) · 오전/오후 시간` → `종료일 · 시간`. 시간 탭 시 인라인 12시간제 피커(오전/오후, 1~12시, `00/10/15/20/30/40/45/50분`) 펼침. | 시작일 변경 시 종료일이 시작일보다 앞서면 종료일 자동 동기화. |
@@ -67,3 +67,4 @@
 | 날짜 | 규칙 ID | 변경 요약 |
 | --- | --- | --- |
 | `2026-12-11` | `CAL-01` ~ `CAL-07` | 직각 테이프 `1.5px` 간격, `캘린더 2` 편집 시트, 월 스와이프·재탭·롱프레스·오늘 복귀 포함 초안 작성 |
+| `2026-12-12` | `CAL-02` | 주 경계 연속 테이프의 좌우 `1.5px` 정렬 통일(삐져나옴 제거) 및 요일 배너·행 라운딩 완화 |

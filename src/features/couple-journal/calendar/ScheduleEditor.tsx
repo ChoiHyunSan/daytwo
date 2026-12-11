@@ -2,11 +2,11 @@ import { randomUUID } from 'expo-crypto';
 import { Bell, Check, ChevronRight, Clipboard, Clock, HelpCircle, Trash2, Users, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { defaultSymbolColors, scheduleOwners, symbolPalette, type Schedule, type SymbolColors } from './coupleJournal';
+import { defaultSymbolColors, scheduleOwners, symbolPalette, type Schedule, type SymbolColors } from '../coupleJournal';
 import { CoupleDatePicker } from './CoupleDatePicker';
-import { weekdayOf } from '../../shared/domain/holidays';
-import { shortDateLabel, timeLabel, validDate } from '../../shared/domain/model';
-import { Button, colors, fonts, IconButton, Notice, Sheet, ui } from '../../shared/ui/ui';
+import { weekdayOf } from '../../../shared/domain/holidays';
+import { shortDateLabel, timeLabel, validDate } from '../../../shared/domain/model';
+import { Button, colors, fonts, IconButton, Notice, Sheet, ui } from '../../../shared/ui/ui';
 
 const validTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];

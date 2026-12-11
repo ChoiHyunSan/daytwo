@@ -1,16 +1,16 @@
 import { useFonts } from 'expo-font';
 import { ArrowLeft, Calendar, CircleUserRound, Home, Image as ImageIcon, List, Search, Settings } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { CoupleCalendar } from './src/features/couple-journal/CoupleCalendar';
-import { CouplePair } from './src/features/couple-journal/CouplePair';
-import { HomeProfilePopover, HomeScreen, HomeSettingsPopover } from './src/features/couple-journal/HomeScreen';
+import { CoupleCalendar } from './src/features/couple-journal/calendar/CoupleCalendar';
+import { CouplePair } from './src/features/couple-journal/home/CouplePair';
+import { HomeProfilePopover, HomeScreen, HomeSettingsPopover } from './src/features/couple-journal/home/HomeScreen';
 import { JournalModalHost, type Panel } from './src/features/couple-journal/JournalModalHost';
-import { MemoBoard, type WidgetEditMode } from './src/features/couple-journal/MemoBoard';
-import { PhotoGallery } from './src/features/couple-journal/PhotoGallery';
+import { MemoBoard, type WidgetEditMode } from './src/features/couple-journal/memos/MemoBoard';
+import { PhotoGallery } from './src/features/couple-journal/daylog/PhotoGallery';
 import {
   defaultHomeLayout, defaultSymbolColors, makeSchedule,
   type MemoNote, type PersonIndex, type Schedule, type SearchScope,
@@ -129,46 +129,57 @@ function AppContent() {
   }, [homeMenu, profileMenu, sortMenu, memoMenu, tab, homeEditMode, memoEditMode, photoOwner, partnerReturnTab]);
 
   const elapsed = data.firstDay ? daysBetween(data.firstDay, today) : 0;
-  const records = [...data.records].sort((a, b) => b.date.localeCompare(a.date));
-  const feedRanks = new Map(randomOrder?.map((id, index) => [id, index]));
-  const feed = randomOrder
-    ? [...records].sort((a, b) => (feedRanks.get(a.id) ?? randomOrder.length) - (feedRanks.get(b.id) ?? randomOrder.length))
-    : records;
+  const records = useMemo(
+    () => [...data.records].sort((a, b) => b.date.localeCompare(a.date)),
+    [data.records],
+  );
+  const feed = useMemo(() => {
+    if (!randomOrder) return records;
+    const feedRanks = new Map(randomOrder.map((id, index) => [id, index]));
+    return [...records].sort((a, b) => (feedRanks.get(a.id) ?? randomOrder.length) - (feedRanks.get(b.id) ?? randomOrder.length));
+  }, [records, randomOrder]);
   const partner: PersonIndex = data.active === 0 ? 1 : 0;
   const currentName = data.names[data.active] || indexName(data.active);
   const symbolColors = data.symbolColors ?? defaultSymbolColors;
   const homeLayout = data.homeLayout ?? defaultHomeLayout;
   const activeBubble = data.bubbles?.[data.active]?.trim() || '글자수는 최대 20자가 좋을 것 같아요!';
 
-  const pinnedMemos = [...data.memos]
-    .filter((memo) => memo.pinned)
-    .sort((a, b) => a.homeOrder - b.homeOrder);
+  const pinnedMemos = useMemo(
+    () => [...data.memos].filter((memo) => memo.pinned).sort((a, b) => a.homeOrder - b.homeOrder),
+    [data.memos],
+  );
 
   const photoOwnerIndex: PersonIndex = photoOwner === 'partner' ? partner : data.active;
-  const photoRecords =
-    photoTab === 'together'
-      ? records
-      : records.filter((record) => (data.authors[record.id] ?? 0) === photoOwnerIndex);
+  const photoRecords = useMemo(
+    () =>
+      photoTab === 'together'
+        ? records
+        : records.filter((record) => (data.authors[record.id] ?? 0) === photoOwnerIndex),
+    [photoTab, records, data.authors, photoOwnerIndex],
+  );
 
-  const relativeOwner = (owner: Schedule['owner']): Schedule['owner'] =>
-    owner === 2 || data.active === 0 ? owner : owner === 0 ? 1 : 0;
+  const relativeOwner = useCallback(
+    (owner: Schedule['owner']): Schedule['owner'] =>
+      owner === 2 || data.active === 0 ? owner : owner === 0 ? 1 : 0,
+    [data.active],
+  );
 
-  function openMemoEditor(memo?: MemoNote, _fromBoard = false, category?: string) {
+  const openMemoEditor = useCallback((memo?: MemoNote, _fromBoard = false, category?: string) => {
     setMemoDraft(memo);
     setMemoCreateCategory(category);
     setPanel('memo');
-  }
+  }, []);
 
-  function openAuthorGallery(authorIndex: PersonIndex, fromTab: Tab = tab) {
+  const openAuthorGallery = useCallback((authorIndex: PersonIndex, fromTab: Tab = tab) => {
     const nextOwner = authorIndex === data.active ? 'mine' : 'partner';
     if (nextOwner === 'partner') setPartnerReturnTab(fromTab);
     setViewing(undefined);
     setPhotoOwner(nextOwner);
     setPhotoTab('single');
     setTab('photos');
-  }
+  }, [data.active, tab]);
 
-  function sortFeed(shuffle: boolean) {
+  const sortFeed = useCallback((shuffle: boolean) => {
     setSortMenu(false);
     if (!shuffle) {
       setRandomOrder(undefined);
@@ -180,7 +191,7 @@ function AppContent() {
       [order[index], order[other]] = [order[other], order[index]];
     }
     setRandomOrder(order);
-  }
+  }, [records]);
 
   return (
     <SafeAreaView style={[styles.safe, tab === 'home' && styles.homeSafe]}>

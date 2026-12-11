@@ -1,20 +1,20 @@
 import {
   Check, ChevronDown, ChevronLeft, Image as ImageIcon, List, Star, Trash2,
 } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { hapticLight, hapticMedium, hapticSelection } from '../../shared/ui/haptics';
-import { colors, fonts, ui } from '../../shared/ui/ui';
+import { hapticLight, hapticMedium, hapticSelection } from '../../../shared/ui/haptics';
+import { colors, fonts, ui } from '../../../shared/ui/ui';
 import {
   clampWidgetHeight, nextWidgetSize, snapWidgetSize, widgetHeights, type MemoNote, type WidgetSize,
-} from './coupleJournal';
+} from '../coupleJournal';
 
 export type WidgetEditMode = 'reorder' | 'resize' | 'delete' | 'pin' | null;
 
 const sizeLabels: Record<WidgetSize, string> = { sm: '소', md: '중', lg: '대' };
 const checklistRowPitch = 18.5;
 
-export function MemoCard({
+export const MemoCard = memo(function MemoCard({
   memo,
   context,
   editMode = null,
@@ -110,17 +110,16 @@ export function MemoCard({
     [memo.items],
   );
 
-  const canShowStar = !isHome && !editMode && Boolean(onTogglePin);
-  const showPinChip = editMode === 'pin' && Boolean(onTogglePin);
+  const canShowStar = !isHome && editMode === 'pin' && Boolean(onTogglePin);
   const showDeleteChip = editMode === 'delete' && Boolean(onDelete);
-  const hasFooterControl = canShowStar || showPinChip || showDeleteChip;
+  const hasFooterControl = canShowStar || showDeleteChip;
   const showInlineControl = isSingleRow && hasFooterControl;
   const showFooterRow = !isSingleRow && (hasFooterControl || memo.images.length > 0);
   const showHeaderRow = hasTitle || isHome;
 
   const bodyFontSize = Math.min(13, Math.max(10.5, (memo.fontSize ?? 15) - 3.5));
   const bodyLineHeight = Math.round(bodyFontSize * 1.32);
-  const titleColor = memo.textColor ?? colors.ink;
+  const titleColor = memo.textColor ?? '#000000';
 
   // Exact vertical budget so body/checklist NEVER overlaps the bottom star/footer controls
   const verticalPadding = isSingleRow ? 12 : showFooterRow ? 13 : 17;
@@ -158,7 +157,7 @@ export function MemoCard({
     onTogglePin();
   }
 
-  const cardTapAction = showPinChip ? handlePinToggle : showDeleteChip ? onDelete : onOpen;
+  const cardTapAction = canShowStar ? handlePinToggle : showDeleteChip ? onDelete : onOpen;
 
   const starButtonNode = canShowStar ? (
     <Pressable
@@ -173,25 +172,15 @@ export function MemoCard({
       ]}
     >
       <Star
-        size={14}
-        color={memo.pinned ? '#D8A71E' : '#C8BFC3'}
+        size={15}
+        color={memo.pinned ? '#D8A71E' : '#B5ABB0'}
         fill={memo.pinned ? '#F0C825' : 'none'}
-        strokeWidth={1.8}
+        strokeWidth={1.9}
       />
     </Pressable>
   ) : null;
 
-  const editChipNode = showPinChip ? (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={memo.pinned ? '홈 즐겨찾기 해제' : '홈 즐겨찾기 추가'}
-      onPress={handlePinToggle}
-      style={[styles.editChip, memo.pinned && styles.editChipActive]}
-    >
-      <Star size={12} color={memo.pinned ? '#C99600' : colors.muted} fill={memo.pinned ? '#F0C825' : 'none'} strokeWidth={1.8} />
-      <Text style={styles.editChipText}>{memo.pinned ? '홈 표시 중' : '홈에 고정'}</Text>
-    </Pressable>
-  ) : showDeleteChip ? (
+  const editChipNode = showDeleteChip ? (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={isHome ? `${memo.title || '메모'} 위젯 숨기기` : `${memo.title || '메모'} 삭제`}
@@ -335,12 +324,10 @@ export function MemoCard({
                       style={[
                         styles.bodyText,
                         {
-                          color: titleColor,
-                          fontFamily: memo.bold ? fonts.strong : fonts.body,
+                          color: '#000000',
+                          fontFamily: fonts.body,
                           fontSize: bodyFontSize,
                           lineHeight: bodyLineHeight,
-                          fontStyle: memo.italic ? 'italic' : 'normal',
-                          textDecorationLine: memo.underline ? 'underline' : 'none',
                         },
                       ]}
                     >
@@ -392,7 +379,7 @@ export function MemoCard({
       )}
     </View>
   );
-}
+});
 
 const webResizeStyle = Platform.OS === 'web'
   ? ({ touchAction: 'none', userSelect: 'none', cursor: 'ns-resize' } as unknown as ViewStyle)
@@ -411,7 +398,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   card: {
-    borderRadius: 18,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     paddingHorizontal: 12,
@@ -517,7 +504,7 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     lineHeight: 15,
     letterSpacing: -0.15,
-    color: colors.ink,
+    color: '#000000',
   },
   checkTextDone: {
     color: '#A59DA1',
@@ -527,7 +514,7 @@ const styles = StyleSheet.create({
     paddingVertical: 0.5,
   },
   bodyText: {
-    color: colors.ink,
+    color: '#000000',
     letterSpacing: -0.15,
   },
   cardFooter: {
@@ -571,7 +558,7 @@ const styles = StyleSheet.create({
     gap: 3,
     paddingHorizontal: 7,
     paddingVertical: 2.5,
-    borderRadius: 10,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: '#FFFFFFEE',

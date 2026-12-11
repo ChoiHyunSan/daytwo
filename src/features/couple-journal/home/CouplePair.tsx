@@ -1,16 +1,17 @@
+import { memo } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import { StudioAvatar } from '../avatar/avatarStudio';
-import { useLayout } from '../../shared/ui/ui';
-import type { CoupleJournal, PersonIndex } from './coupleJournal';
+import { illustratedBackgrounds, isIllustratedBackground } from '../../avatar/avatarBackgrounds';
+import { StudioAvatar } from '../../avatar/avatarStudio';
+import { useLayout } from '../../../shared/ui/ui';
+import type { CoupleJournal, PersonIndex } from '../coupleJournal';
 
-export const spaceBackgroundAsset = require('../../../assets/design/pink-home/space-bg.png');
 const homeAvatars = [
-  require('../../../assets/design/pink-home/avatar-male.png'),
-  require('../../../assets/design/pink-home/avatar-female.png'),
+  require('../../../../assets/design/avatars/default-male.png'),
+  require('../../../../assets/design/avatars/default-female.png'),
 ];
-const STAGE_RATIO = 1024 / 535;
+const STAGE_RATIO = 1024 / 526;
 
-export function CouplePair({
+export const CouplePair = memo(function CouplePair({
   data,
   owner,
   small = false,
@@ -24,15 +25,15 @@ export function CouplePair({
   const outfitSet = data.outfitSets?.[owner];
   const pairLooks = [outfitSet?.male, outfitSet?.female] as const;
   const rawBg = outfitSet?.background ?? 'space';
-  const showSpaceBg = rawBg === 'space';
-  const setBg = !showSpaceBg && rawBg !== 'transparent' ? rawBg : undefined;
+  const illustratedBg = isIllustratedBackground(rawBg) ? illustratedBackgrounds[rawBg] : undefined;
+  const setBg = !illustratedBg && rawBg !== 'transparent' ? rawBg : undefined;
 
   const maxStageWidth = columns ? Math.min(width * 0.48, 380) : Math.min(width - (small ? 12 : 8), 420);
   const stageWidth = lowLandscape ? Math.min(maxStageWidth, 260) : small ? Math.min(maxStageWidth, 356) : maxStageWidth;
   const stageHeight = Math.round(stageWidth / STAGE_RATIO);
-  const avatarWidth = Math.round(stageWidth * (showSpaceBg ? 0.255 : 0.285));
+  const avatarWidth = Math.round(stageWidth * (illustratedBg ? 0.255 : 0.285));
   const avatarHeight = Math.round(avatarWidth * 1.24);
-  const avatarBottom = Math.round(stageHeight * (showSpaceBg ? 0.19 : 0.06));
+  const avatarBottom = Math.round(stageHeight * (illustratedBg ? 0.19 : 0.06));
   const avatarGap = Math.round(stageWidth * 0.025);
 
   return (
@@ -46,8 +47,8 @@ export function CouplePair({
       ]}
       accessible={false}
     >
-      {showSpaceBg && (
-        <Image source={spaceBackgroundAsset} resizeMode="contain" style={styles.spaceBg} />
+      {illustratedBg && (
+        <Image source={illustratedBg} resizeMode="contain" style={styles.illustratedBg} />
       )}
       <View style={[styles.pairRow, { bottom: avatarBottom, gap: avatarGap }]}>
         {([0, 1] as const).map((index) => {
@@ -57,7 +58,7 @@ export function CouplePair({
               {!look ? (
                 <Image source={homeAvatars[index]} resizeMode="contain" style={styles.homeAvatar} />
               ) : (
-                <StudioAvatar look={look} opaqueBackdrop={showSpaceBg} />
+                <StudioAvatar look={look} />
               )}
             </View>
           );
@@ -65,7 +66,7 @@ export function CouplePair({
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   stage: {
@@ -86,7 +87,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 8,
   },
-  spaceBg: {
+  illustratedBg: {
     position: 'absolute',
     top: 0,
     left: 0,

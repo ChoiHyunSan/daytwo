@@ -12,14 +12,14 @@
 
 | 번호 | 문서 | 규칙 접두사 | 담당 범위 | 주요 코드 |
 | --- | --- | --- | --- | --- |
-| 01 | [디자인 시스템 · 공통 UI](01-design-system.md) | `DS-*` | 컬러·팔레트·타이포·반응형·접근성·팝오버·`Sheet` | `src/shared/ui/ui.tsx`, `MenuOption.tsx` |
-| 02 | [내비게이션 · 공통 UX](02-navigation-and-ux.md) | `UX-*` | 하단 4탭·상단 헤더·모달 호스트·`BackHandler`·햅틱·탭 재터치 | `App.tsx`, `JournalModalHost.tsx`, `haptics.ts` |
-| 03 | [홈](03-home.md) | `HOME-*` | 디데이·상단 팝오버 2종·말풍선·커플 스테이지·위젯·홈 피드 | `HomeScreen.tsx`, `HomeFeed.tsx`, `CouplePair.tsx` |
-| 04 | [메모 · 체크리스트](04-memo-checklist.md) | `MEMO-*` | 메모 보드·사용자 카테고리·위젯 카드·드래그/리사이즈·통합 에디터 | `MemoBoard.tsx`, `MemoCard.tsx`, `DraggableWidgetGrid.tsx`, `QuickMemoEditor.tsx` |
-| 05 | [캘린더 · 일정](05-calendar-schedule.md) | `CAL-*` | 월간 그리드·직각 테이프·스와이프/재탭/롱프레스·일정 편집·날짜 피커 | `CoupleCalendar.tsx`, `CoupleLists.tsx`, `CoupleDatePicker.tsx` |
-| 06 | [데이로그 (사진 · 상세 · 댓글)](06-daylog-photos.md) | `LOG-*` | 4:5 갤러리·연속 스크롤 상세·댓글 시트·작성/편집(최대 12개) | `PhotoGallery.tsx`, `PhotoDetail.tsx`, `DaylogFeedCard.tsx`, `PhotoComposer.tsx` |
-| 07 | [아바타 스튜디오](07-avatar-studio.md) | `AVT-*` | 독립 커플 코디 세트·1080×1337 파츠 합성·배경 6종·PNG 저장 | `AvatarDressing.tsx`, `avatarStudio.tsx`, `avatarPng.ts` |
-| 08 | [프로필 · 검색 · 설정](08-profile-search-settings.md) | `PROF-*`, `SRCH-*` | 이름 변경·상징 색상 6종·일정/데이로그 검색·문의하기·프로필 전환 | `SymbolColorEditor.tsx`, `JournalSearch.tsx`, `JournalSheets.tsx` |
+| 01 | [디자인 시스템 · 공통 UI](01-design-system.md) | `DS-*` | 컬러·팔레트·타이포·반응형·접근성·팝오버·`Sheet` | `src/shared/ui/ui.tsx`, `shared/MenuOption.tsx` |
+| 02 | [내비게이션 · 공통 UX](02-navigation-and-ux.md) | `UX-*` | 하단 4탭·상단 헤더·모달 호스트·`BackHandler`·햅틱·탄성 새로고침 | `App.tsx`, `JournalModalHost.tsx`, `PullToRefresh.tsx`, `haptics.ts` |
+| 03 | [홈](03-home.md) | `HOME-*` | 디데이·상단 팝오버 2종·말풍선·커플 스테이지·위젯·홈 피드 | `home/HomeScreen.tsx`, `home/HomeFeed.tsx`, `home/CouplePair.tsx` |
+| 04 | [메모 · 체크리스트](04-memo-checklist.md) | `MEMO-*` | 메모 보드·사용자 카테고리·위젯 카드·드래그/리사이즈·통합 에디터 | `memos/MemoBoard.tsx`, `memos/MemoCard.tsx`, `memos/DraggableWidgetGrid.tsx`, `memos/QuickMemoEditor.tsx` |
+| 05 | [캘린더 · 일정](05-calendar-schedule.md) | `CAL-*` | 월간 그리드·직각 테이프·스와이프/재탭/롱프레스·일정 편집·날짜 피커 | `calendar/CoupleCalendar.tsx`, `calendar/ScheduleEditor.tsx`, `calendar/CoupleDatePicker.tsx` |
+| 06 | [데이로그 (사진 · 상세 · 댓글)](06-daylog-photos.md) | `LOG-*` | 4:5 갤러리·좌우 스와이프·연속 스크롤 상세·댓글 시트·작성/편집 | `daylog/PhotoGallery.tsx`, `daylog/PhotoDetail.tsx`, `daylog/DaylogFeedCard.tsx`, `daylog/PhotoComposer.tsx` |
+| 07 | [아바타 스튜디오](07-avatar-studio.md) | `AVT-*` | 독립 커플 코디 세트·지연 로딩 1080×1337 파츠 합성·배경 6종·PNG 저장 | `avatar/AvatarDressing.tsx`, `avatar/avatarStudio.tsx`, `avatar/avatarPng.ts` |
+| 08 | [프로필 · 검색 · 설정](08-profile-search-settings.md) | `PROF-*`, `SRCH-*` | 이름 변경·상징 색상 6종·일정/데이로그 검색·문의하기·프로필 전환 | `shared/SymbolColorEditor.tsx`, `shared/JournalSearch.tsx`, `shared/JournalSheets.tsx` |
 | 09 | [데이터 모델 · 저장소 · API 경계](09-data-and-storage.md) | `DATA-*` | `CoupleJournal` 스키마·정규화·시드·`JournalRepository`·2단계 API 매핑 | `coupleJournal.ts`, `model.ts`, `src/services/repository/` |
 | 10 | [QA · 빌드 · CI/CD](10-qa-build-ci.md) | `OPS-*` | 테스트/커버리지·Playwright 4해상도·APK 최적화(19MB)·GitHub Actions | `package.json`, `app.config.js`, `scripts/`, `.github/workflows/` |
 

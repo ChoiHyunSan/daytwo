@@ -1,15 +1,15 @@
 import { randomUUID } from 'expo-crypto';
 import {
-  Check, Image as ImageIcon, Italic, Plus, SquareCheck, Trash2, Type, Underline, X,
+  Check, Image as ImageIcon, Plus, SquareCheck, Trash2, X,
 } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { removeAsset } from '../../services/media/media';
-import { Button, colors, fonts, IconButton, Notice, Sheet, SwitchRow, ui } from '../../shared/ui/ui';
+import { removeAsset } from '../../../services/media/media';
+import { Button, colors, fonts, IconButton, Notice, Sheet, SwitchRow, ui } from '../../../shared/ui/ui';
 import {
-  memoBackgrounds, memoFontSizes, memoTextColors, type MemoBackground, type MemoCheckItem, type MemoNote, type MemoTextColor,
-} from './coupleJournal';
-import { PhotoMedia } from './CouplePhotos';
+  memoBackgrounds, memoTextColors, type MemoBackground, type MemoCheckItem, type MemoNote, type MemoTextColor,
+} from '../coupleJournal';
+import { PhotoMedia } from '../daylog/PhotoMedia';
 
 export function QuickMemoEditor({
   memo,
@@ -38,17 +38,11 @@ export function QuickMemoEditor({
   const [pinned, setPinned] = useState(memo?.pinned ?? false);
   const [background, setBackground] = useState<MemoBackground>(memo?.background ?? '#FFFFFF');
   const [textColor, setTextColor] = useState<MemoTextColor>(memo?.textColor ?? '#000000');
-  const [openMenu, setOpenMenu] = useState<'fontSize' | 'background' | 'text' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'background' | 'text' | null>(null);
   const [checklist, setChecklist] = useState(memo?.checklist ?? false);
   const [items, setItems] = useState<MemoCheckItem[]>(memo?.items ?? []);
   const [images, setImages] = useState<string[]>(memo?.images ?? []);
   const [files] = useState<Record<string, string>>({});
-  const [format, setFormat] = useState({
-    bold: memo?.bold ?? false,
-    underline: memo?.underline ?? false,
-    italic: memo?.italic ?? false,
-    fontSize: memo?.fontSize ?? 15,
-  });
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
@@ -65,11 +59,7 @@ export function QuickMemoEditor({
     textColor !== (memo?.textColor ?? '#000000') ||
     checklist !== (memo?.checklist ?? false) ||
     JSON.stringify(items) !== JSON.stringify(memo?.items ?? []) ||
-    images.join() !== (memo?.images ?? []).join() ||
-    format.bold !== (memo?.bold ?? false) ||
-    format.underline !== (memo?.underline ?? false) ||
-    format.italic !== (memo?.italic ?? false) ||
-    format.fontSize !== (memo?.fontSize ?? 15);
+    images.join() !== (memo?.images ?? []).join();
 
   async function discard() {
     await Promise.allSettled(Object.entries(files).map(([id, mime]) => removeAsset(id, mime)));
@@ -145,7 +135,6 @@ export function QuickMemoEditor({
         checklist: checklist || finalItems.length > 0,
         items: finalItems,
         images,
-        ...format,
       };
       const keptFiles = Object.fromEntries(Object.entries(files).filter(([id]) => images.includes(id)));
       await save(nextMemo, keptFiles);
@@ -195,159 +184,97 @@ export function QuickMemoEditor({
         />
       }
       contentStyle={[styles.canvas, { backgroundColor: background }]}
+      overlay={
+        openMenu !== null ? (
+          <View pointerEvents="box-none" style={styles.paletteOverlayRoot}>
+            <Pressable
+              accessible={false}
+              onPress={() => setOpenMenu(null)}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.paletteOverlayAnchor}>
+              <View style={styles.paletteBubble}>
+                {(openMenu === 'background' ? memoBackgrounds : memoTextColors).map((swatch) => {
+                  const isBg = openMenu === 'background';
+                  const selected = isBg ? swatch.value === background : swatch.value === textColor;
+                  return (
+                    <Pressable
+                      key={swatch.value}
+                      accessibilityRole="radio"
+                      accessibilityLabel={isBg ? `위젯 배경 ${swatch.label}` : `글씨 색상 ${swatch.label}`}
+                      accessibilityState={{ checked: selected }}
+                      onPress={() => {
+                        if (isBg) setBackground(swatch.value as MemoBackground);
+                        else setTextColor(swatch.value as MemoTextColor);
+                        setOpenMenu(null);
+                      }}
+                      style={[styles.swatch, { backgroundColor: swatch.value }]}
+                    >
+                      {selected && (
+                        <Check size={14} color={isBg ? '#2B2B2B' : colors.white} strokeWidth={2.4} />
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.palettePointerDown,
+                  openMenu === 'background' ? styles.palettePointerBg : styles.palettePointerText,
+                ]}
+              />
+            </View>
+          </View>
+        ) : undefined
+      }
       footer={
         <View style={styles.footer}>
           {!!error && <Notice text={error} error />}
-          <Button title="메모 저장" icon={Check} disabled={busy} onPress={() => void submit()} />
+          <View style={styles.bottomToolbar}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="체크리스트 형식"
+              accessibilityState={{ selected: checklist }}
+              aria-pressed={checklist}
+              onPress={() => {
+                setOpenMenu(null);
+                toggleChecklistMode();
+              }}
+              style={[styles.toolBtn, checklist && styles.toolBtnActive]}
+            >
+              <SquareCheck size={19} color={checklist ? colors.primary : colors.ink} strokeWidth={1.8} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="위젯 배경 색상"
+              accessibilityState={{ expanded: openMenu === 'background' }}
+              onPress={() => setOpenMenu((prev) => (prev === 'background' ? null : 'background'))}
+              style={[styles.toolBtn, openMenu === 'background' && styles.toolBtnActive]}
+            >
+              <View style={styles.bgColorIcon}>
+                <ImageIcon size={20} color={openMenu === 'background' ? colors.primary : colors.ink} strokeWidth={1.8} />
+                {background !== '#FFFFFF' && (
+                  <View style={[styles.bgColorDot, { backgroundColor: background }]} />
+                )}
+              </View>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="글씨 색상"
+              accessibilityState={{ expanded: openMenu === 'text' }}
+              onPress={() => setOpenMenu((prev) => (prev === 'text' ? null : 'text'))}
+              style={[styles.toolBtn, openMenu === 'text' && styles.toolBtnActive]}
+            >
+              <View style={styles.textColorIcon}>
+                <Text style={[styles.textColorGlyph, { color: textColor }]}>T</Text>
+                <View style={[styles.textColorBar, { backgroundColor: textColor }]} />
+              </View>
+            </Pressable>
+          </View>
         </View>
       }
     >
-      {openMenu !== null && (
-        <Pressable
-          accessible={false}
-          onPress={() => setOpenMenu(null)}
-          style={styles.menuDismissBackdrop}
-        />
-      )}
-      <View style={styles.toolbarWrap}>
-        <View style={styles.toolbar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="굵게"
-            accessibilityState={{ selected: format.bold }}
-            aria-pressed={format.bold}
-            onPress={() => setFormat((prev) => ({ ...prev, bold: !prev.bold }))}
-            style={[styles.toolBtn, format.bold && styles.toolBtnActive]}
-          >
-            <Type size={17} color={format.bold ? colors.primary : colors.ink} strokeWidth={format.bold ? 2.4 : 1.8} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="밑줄"
-            accessibilityState={{ selected: format.underline }}
-            aria-pressed={format.underline}
-            onPress={() => setFormat((prev) => ({ ...prev, underline: !prev.underline }))}
-            style={[styles.toolBtn, format.underline && styles.toolBtnActive]}
-          >
-            <Underline size={17} color={format.underline ? colors.primary : colors.ink} strokeWidth={1.8} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="기울임"
-            accessibilityState={{ selected: format.italic }}
-            aria-pressed={format.italic}
-            onPress={() => setFormat((prev) => ({ ...prev, italic: !prev.italic }))}
-            style={[styles.toolBtn, format.italic && styles.toolBtnActive]}
-          >
-            <Italic size={17} color={format.italic ? colors.primary : colors.ink} strokeWidth={1.8} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`글자 크기 ${format.fontSize}`}
-            accessibilityState={{ expanded: openMenu === 'fontSize' }}
-            onPress={() => setOpenMenu((prev) => (prev === 'fontSize' ? null : 'fontSize'))}
-            style={[styles.toolBtn, openMenu === 'fontSize' && styles.toolBtnActive]}
-          >
-            <Text style={styles.fontSizeLabel}>{format.fontSize}▾</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="체크리스트 형식"
-            accessibilityState={{ selected: checklist }}
-            aria-pressed={checklist}
-            onPress={toggleChecklistMode}
-            style={[styles.toolBtn, checklist && styles.toolBtnActive]}
-          >
-            <SquareCheck size={17} color={checklist ? colors.primary : colors.ink} strokeWidth={1.8} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="위젯 배경 색상"
-            accessibilityState={{ expanded: openMenu === 'background' }}
-            onPress={() => setOpenMenu((prev) => (prev === 'background' ? null : 'background'))}
-            style={[styles.toolBtn, openMenu === 'background' && styles.toolBtnActive]}
-          >
-            <View style={styles.bgColorIcon}>
-              <ImageIcon size={19} color={openMenu === 'background' ? colors.primary : colors.ink} strokeWidth={1.8} />
-              {background !== '#FFFFFF' && (
-                <View style={[styles.bgColorDot, { backgroundColor: background }]} />
-              )}
-            </View>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="글씨 색상"
-            accessibilityState={{ expanded: openMenu === 'text' }}
-            onPress={() => setOpenMenu((prev) => (prev === 'text' ? null : 'text'))}
-            style={[styles.toolBtn, openMenu === 'text' && styles.toolBtnActive]}
-          >
-            <View style={styles.textColorIcon}>
-              <Text style={[styles.textColorGlyph, { color: textColor }]}>T</Text>
-              <View style={[styles.textColorBar, { backgroundColor: textColor }]} />
-            </View>
-          </Pressable>
-        </View>
-        {openMenu === 'fontSize' && (
-          <View style={styles.fontDropdownAnchor}>
-            <View style={styles.fontDropdown}>
-              {memoFontSizes.map((sz) => {
-                const selected = format.fontSize === sz;
-                return (
-                  <Pressable
-                    key={sz}
-                    accessibilityRole="radio"
-                    accessibilityLabel={`글자 크기 ${sz} 선택`}
-                    accessibilityState={{ checked: selected }}
-                    onPress={() => {
-                      setFormat((prev) => ({ ...prev, fontSize: sz }));
-                      setOpenMenu(null);
-                    }}
-                    style={({ pressed }) => [styles.fontOptionRow, pressed && ui.pressed]}
-                  >
-                    <Text style={[styles.fontOptionText, selected && styles.fontOptionTextActive]}>{sz}</Text>
-                    {selected && <Check size={14} color={colors.active} strokeWidth={2.2} />}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        )}
-        {(openMenu === 'background' || openMenu === 'text') && (
-          <View style={styles.paletteAnchor}>
-            <View
-              pointerEvents="none"
-              style={[
-                styles.palettePointer,
-                openMenu === 'background' ? styles.palettePointerBg : styles.palettePointerText,
-              ]}
-            />
-            <View style={styles.paletteBubble}>
-              {(openMenu === 'background' ? memoBackgrounds : memoTextColors).map((swatch) => {
-                const isBg = openMenu === 'background';
-                const selected = isBg ? swatch.value === background : swatch.value === textColor;
-                return (
-                  <Pressable
-                    key={swatch.value}
-                    accessibilityRole="radio"
-                    accessibilityLabel={isBg ? `위젯 배경 ${swatch.label}` : `글씨 색상 ${swatch.label}`}
-                    accessibilityState={{ checked: selected }}
-                    onPress={() => {
-                      if (isBg) setBackground(swatch.value as MemoBackground);
-                      else setTextColor(swatch.value as MemoTextColor);
-                      setOpenMenu(null);
-                    }}
-                    style={[styles.swatch, { backgroundColor: swatch.value }]}
-                  >
-                    {selected && (
-                      <Check size={14} color={isBg ? '#2B2B2B' : colors.white} strokeWidth={2.4} />
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        )}
-      </View>
 
       <View style={styles.titleRow}>
         <TextInput
@@ -451,17 +378,7 @@ export function QuickMemoEditor({
         onChangeText={(val) => { setBody(val); setError(''); }}
         placeholder="메모 내용을 입력하세요."
         placeholderTextColor={colors.muted}
-        style={[
-          styles.bodyInput,
-          {
-            color: textColor,
-            fontFamily: format.bold ? fonts.strong : fonts.body,
-            fontSize: format.fontSize,
-            lineHeight: Math.round(format.fontSize * 1.5),
-            fontStyle: format.italic ? 'italic' : 'normal',
-            textDecorationLine: format.underline ? 'underline' : 'none',
-          },
-        ]}
+        style={styles.bodyInput}
         textAlignVertical="top"
       />
 
@@ -563,45 +480,44 @@ const styles = StyleSheet.create({
     gap: 12,
     position: 'relative',
   },
-  menuDismissBackdrop: {
+  paletteOverlayRoot: {
     position: 'absolute',
     top: 0,
     right: 0,
     bottom: 0,
     left: 0,
-    zIndex: 10,
+    zIndex: 30,
+    elevation: 12,
   },
-  toolbarWrap: {
+  paletteOverlayAnchor: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 10,
     alignItems: 'center',
-    zIndex: 20,
-    elevation: 10,
   },
-  toolbar: {
+  bottomToolbar: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'space-evenly',
     alignItems: 'center',
+    alignSelf: 'center',
     width: '100%',
-    maxWidth: 316,
-    height: 36,
-    borderRadius: 21,
+    maxWidth: 260,
+    height: 40,
+    borderRadius: 12,
     backgroundColor: '#FFF5F9',
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
   },
   toolBtn: {
-    minWidth: 34,
-    height: 34,
+    minWidth: 44,
+    height: 36,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 17,
-    paddingHorizontal: 4,
+    borderRadius: 10,
+    paddingHorizontal: 8,
   },
   toolBtnActive: {
     backgroundColor: colors.pressed,
-  },
-  fontSizeLabel: {
-    fontFamily: fonts.strong,
-    fontSize: 14,
-    color: colors.ink,
   },
   bgColorIcon: {
     alignItems: 'center',
@@ -624,82 +540,42 @@ const styles = StyleSheet.create({
   },
   textColorGlyph: {
     fontFamily: fonts.strong,
-    fontSize: 15,
-    lineHeight: 16,
+    fontSize: 16,
+    lineHeight: 17,
   },
   textColorBar: {
     width: 15,
     height: 2.5,
     borderRadius: 1.5,
   },
-  fontDropdownAnchor: {
-    width: '100%',
-    maxWidth: 316,
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  fontDropdown: {
-    width: 72,
-    borderRadius: 12,
+  palettePointerDown: {
+    width: 11,
+    height: 11,
+    marginTop: -6,
     backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: '#DADADA',
-    paddingVertical: 4,
-    boxShadow: '0px 2px 8px rgba(80, 54, 64, 0.1)',
-  },
-  fontOptionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    height: 26,
-    borderRadius: 6,
-  },
-  fontOptionText: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.ink,
-  },
-  fontOptionTextActive: {
-    fontFamily: fonts.strong,
-    color: colors.active,
-  },
-  paletteAnchor: {
-    width: '100%',
-    maxWidth: 316,
-    alignItems: 'flex-end',
-    marginTop: 7,
-  },
-  palettePointer: {
-    position: 'absolute',
-    top: -6,
-    width: 12,
-    height: 12,
-    backgroundColor: colors.white,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderColor: '#DADADA',
+    borderBottomWidth: 1,
+    borderRightWidth: 1,
+    borderColor: '#AE2B6C',
     transform: [{ rotate: '45deg' }],
-    zIndex: 2,
   },
   palettePointerBg: {
-    right: 60,
+    transform: [{ translateX: 0 }, { rotate: '45deg' }],
   },
   palettePointerText: {
-    right: 18,
+    transform: [{ translateX: 66 }, { rotate: '45deg' }],
   },
   paletteBubble: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 208,
-    height: 44,
-    gap: 8,
-    borderRadius: 18,
+    width: 216,
+    height: 46,
+    gap: 9,
+    borderRadius: 12,
     backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: '#DADADA',
-    boxShadow: '0px 2px 8px rgba(80, 54, 64, 0.1)',
+    borderColor: '#AE2B6C',
+    boxShadow: '0px 4px 12px rgba(92, 48, 66, 0.16)',
   },
   swatch: {
     width: 24,
@@ -714,11 +590,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 44,
-    borderRadius: 18,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: '#DADADA',
     backgroundColor: colors.white,
-    paddingLeft: 16,
+    paddingLeft: 14,
     paddingRight: 6,
   },
   titleInput: {
@@ -780,7 +656,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 14,
     lineHeight: 20,
-    color: colors.ink,
+    color: '#000000',
     paddingVertical: 5,
   },
   checkInputDone: {
@@ -820,7 +696,10 @@ const styles = StyleSheet.create({
   },
   bodyInput: {
     minHeight: 150,
-    color: colors.ink,
+    fontFamily: fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+    color: '#000000',
     letterSpacing: -0.15,
     paddingVertical: 6,
   },
@@ -843,7 +722,7 @@ const styles = StyleSheet.create({
   catChip: {
     height: 32,
     paddingHorizontal: 12,
-    borderRadius: 16,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.white,
@@ -865,7 +744,7 @@ const styles = StyleSheet.create({
   catAddChip: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: 7,
     borderWidth: 1,
     borderColor: '#E5B8CA',
     backgroundColor: '#FFF3F8',
@@ -882,7 +761,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     minHeight: 36,
     paddingHorizontal: 10,
-    borderRadius: 10,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.white,
@@ -893,7 +772,7 @@ const styles = StyleSheet.create({
   catAddConfirm: {
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.primary,
   },
   catAddConfirmText: {

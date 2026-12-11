@@ -301,7 +301,7 @@ const webDrag = Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'non
 const confirmation = StyleSheet.create({
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#00000077',
     justifyContent: 'center', alignItems: 'center', padding: 16 },
-  card: { width: '100%', maxWidth: 286, padding: 18, borderRadius: 18, gap: 10, backgroundColor: colors.white },
+  card: { width: '100%', maxWidth: 286, padding: 18, borderRadius: 14, gap: 10, backgroundColor: colors.white },
   icon: { alignSelf: 'center', width: 50, height: 50, marginBottom: 4, borderRadius: 25,
     backgroundColor: colors.softPink, alignItems: 'center', justifyContent: 'center' },
 });
@@ -311,7 +311,7 @@ export const ui = StyleSheet.create({
   center: { textAlign: 'center' },
   buttonTarget: { minWidth: touchTarget, minHeight: touchTarget, justifyContent: 'center' },
   button: {
-    minHeight: 38, borderRadius: 14, paddingVertical: 8, paddingHorizontal: 14,
+    minHeight: 38, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14,
     gap: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
   },
   primary: { backgroundColor: colors.primary },
@@ -333,13 +333,13 @@ export const ui = StyleSheet.create({
   field: { gap: 6 },
   input: {
     color: colors.ink, backgroundColor: colors.paper, minHeight: 48,
-    borderRadius: 12, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 13,
+    borderRadius: 10, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 13,
     paddingVertical: 11, fontSize: 15, fontFamily: fonts.body, letterSpacing: -0.15,
   },
   multiline: { minHeight: 92, textAlignVertical: 'top' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
   notice: {
-    padding: 12, borderRadius: 12, backgroundColor: colors.softPink, overflow: 'hidden',
+    padding: 12, borderRadius: 10, backgroundColor: colors.softPink, overflow: 'hidden',
     color: colors.subInk, fontSize: 13, lineHeight: 19, letterSpacing: -0.15,
   },
   error: { backgroundColor: '#FDE8EA', color: colors.danger },

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, colors, Sheet, touchTarget, ui } from '../../shared/ui/ui';
+import { Button, colors, Sheet, touchTarget, ui } from '../../../shared/ui/ui';
 
 export const firstCalendarDate = '1900-01-01';
 export const lastCalendarDate = '2100-12-31';

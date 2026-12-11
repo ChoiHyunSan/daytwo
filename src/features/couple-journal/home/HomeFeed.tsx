@@ -1,12 +1,12 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Clock, Plus, Shuffle } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { weekdayOf } from '../../shared/domain/holidays';
-import { dateLabel, type DaylogEntry, type Mood } from '../../shared/domain/model';
-import { colors, fonts, IconButton, touchTarget, ui } from '../../shared/ui/ui';
-import { symbolPalette, type CoupleJournal, type PersonIndex, type SymbolColors } from './coupleJournal';
-import { MoodChoices, PhotoMedia } from './PhotoMedia';
-import { MenuOption, popoverStyles } from './MenuOption';
+import { weekdayOf } from '../../../shared/domain/holidays';
+import { dateLabel, type DaylogEntry, type Mood } from '../../../shared/domain/model';
+import { colors, fonts, IconButton, touchTarget, ui } from '../../../shared/ui/ui';
+import { symbolPalette, type CoupleJournal, type PersonIndex, type SymbolColors } from '../coupleJournal';
+import { MoodChoices, PhotoMedia } from '../daylog/PhotoMedia';
+import { MenuOption, popoverStyles } from '../shared/MenuOption';
 
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
@@ -78,7 +78,7 @@ function HomePhotoCarousel({
         accessibilityRole="button"
         accessibilityLabel={`${entry.title} 사진 보기`}
         onPress={() => onOpen(0)}
-        style={({ pressed }) => [!columns && styles.cover, pressed && ui.dim]}
+        style={!columns ? styles.cover : undefined}
       >
         <PhotoMedia id={ids[0]} mime={media[ids[0]]} portrait />
       </Pressable>
@@ -131,7 +131,6 @@ function HomePhotoCarousel({
             onPress={() => {
               if (!swipedRef.current) onOpen(position);
             }}
-            style={({ pressed }) => pressed && ui.dim}
           >
             <PhotoMedia id={ids[position]} mime={media[ids[position]]} portrait />
           </Pressable>
@@ -359,7 +358,7 @@ const styles = StyleSheet.create({
   excerpt: { gap: 4 },
   recordDate: { fontFamily: fonts.body, fontSize: 12, color: colors.muted, marginTop: 2 },
   commentTarget: { minHeight: 38, justifyContent: 'center', alignSelf: 'flex-start' },
-  commentLink: { alignItems: 'center', backgroundColor: colors.header, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 },
+  commentLink: { alignItems: 'center', backgroundColor: colors.header, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
   commentLabel: { fontFamily: fonts.body, color: '#320F0F', fontSize: 12, letterSpacing: -0.15 },
   empty: { minHeight: 175, justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 20 },
   emptyHint: { fontFamily: fonts.body, color: colors.muted, textAlign: 'center', fontSize: 13 },
@@ -370,7 +369,7 @@ const styles = StyleSheet.create({
     color: colors.white,
     backgroundColor: colors.primary,
     textAlign: 'center',
-    borderRadius: 16,
+    borderRadius: 10,
     overflow: 'hidden',
     paddingVertical: 9,
     paddingHorizontal: 24,

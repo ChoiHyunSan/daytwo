@@ -1,20 +1,21 @@
 import {
-  ArrowLeftRight, Calendar, ChevronRight, Crop, EyeOff, Heart, HelpCircle, LayoutGrid, List, PenTool, SquarePen, Trash2, User,
+  ArrowLeftRight, Calendar, Check, ChevronRight, Crop, EyeOff, Heart, HelpCircle, LayoutGrid, List, PenTool, SquarePen, Trash2, User,
 } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { DaylogEntry, Mood } from '../../shared/domain/model';
-import { PullToRefresh } from '../../shared/ui/PullToRefresh';
-import { colors, fonts, touchTarget, ui } from '../../shared/ui/ui';
+import Svg, { Path } from 'react-native-svg';
+import type { DaylogEntry, Mood } from '../../../shared/domain/model';
+import { PullToRefresh } from '../../../shared/ui/PullToRefresh';
+import { colors, fonts, touchTarget, ui } from '../../../shared/ui/ui';
 import {
   widgetHeights, widgetVerticalGap,
   type CoupleJournal, type MemoNote, type PersonIndex, type SymbolColors, type WidgetSize,
-} from './coupleJournal';
+} from '../coupleJournal';
 import { CouplePair } from './CouplePair';
-import { DraggableWidgetGrid } from './DraggableWidgetGrid';
+import { DraggableWidgetGrid } from '../memos/DraggableWidgetGrid';
 import { HomeFeed } from './HomeFeed';
-import { MemoCard, type WidgetEditMode } from './MemoCard';
-import { MenuOption, popoverStyles } from './MenuOption';
+import { MemoCard, type WidgetEditMode } from '../memos/MemoCard';
+import { MenuOption, popoverStyles } from '../shared/MenuOption';
 
 export function HomeSettingsPopover({
   homeEditMode,
@@ -269,6 +270,7 @@ export function HomeScreen({
   );
 
   return (
+    <View style={styles.root}>
     <PullToRefresh
       refreshing={refreshing}
       onRefresh={onRefresh}
@@ -280,7 +282,7 @@ export function HomeScreen({
       scrollEnabled={!homeDragging}
       {...scrollProps}
       onScroll={onScroll}
-      contentContainerStyle={styles.home}
+      contentContainerStyle={[styles.home, !!homeEditMode && styles.homeEditingPad]}
     >
       {!!homeEditMode && (
         <Pressable
@@ -316,20 +318,27 @@ export function HomeScreen({
 
       <View style={[styles.page, columns && styles.homeColumns]}>
         <View style={columns ? ui.grow : undefined}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="말풍선 한마디 편집"
-            onPress={homeEditMode ? handleBackgroundDismiss : onOpenBubble}
-            style={({ pressed }) => [styles.homeQuote, pressed && ui.pressed]}
-          >
-            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.quoteText}>
-              {activeBubble}
-            </Text>
-            <View
-              pointerEvents="none"
-              style={[styles.quoteTail, data.active === 0 ? styles.quoteTailLeft : styles.quoteTailRight]}
-            />
-          </Pressable>
+          <View style={styles.homeQuoteWrap}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="말풍선 한마디 편집"
+              onPress={homeEditMode ? handleBackgroundDismiss : onOpenBubble}
+              style={({ pressed }) => [styles.homeQuote, pressed && ui.pressed]}
+            >
+              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.quoteText}>
+                {activeBubble}
+              </Text>
+              <View
+                pointerEvents="none"
+                style={[styles.quoteTailWrap, data.active === 0 ? styles.quoteTailLeft : styles.quoteTailRight]}
+              >
+                <Svg width={14} height={8} viewBox="0 0 14 8" accessible={false}>
+                  <Path d="M 1 0 L 7 7 L 13 0 Z" fill={colors.white} />
+                  <Path d="M 1 0 L 7 7 L 13 0" stroke={colors.ink} strokeWidth={1.3} fill="none" strokeLinejoin="round" />
+                </Svg>
+              </View>
+            </Pressable>
+          </View>
 
           <Pressable
             accessibilityRole="button"
@@ -339,25 +348,6 @@ export function HomeScreen({
           >
             <CouplePair data={data} owner={data.active} />
           </Pressable>
-
-          {homeEditMode && (
-            <View style={styles.homeEditBanner}>
-              <Text style={[ui.label, ui.grow]}>
-                {homeEditMode === 'reorder'
-                  ? '위젯을 끌어 원하는 위치에 놓으세요'
-                  : homeEditMode === 'resize'
-                    ? '위젯 아래 테두리를 위아래로 끌어 크기를 조절하세요'
-                    : '홈에서 숨길 위젯을 선택하세요'}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => onSetHomeEditMode(null)}
-                style={styles.donePill}
-              >
-                <Text style={styles.donePillText}>완료</Text>
-              </Pressable>
-            </View>
-          )}
 
           {homeEditMode === 'reorder' && pinnedMemos.length > 0 ? (
             <View style={styles.widgetWrap}>
@@ -417,11 +407,25 @@ export function HomeScreen({
     </ScrollView>
       )}
     </PullToRefresh>
+      {!!homeEditMode && (
+        <Pressable
+          testID="edit-mode-confirm"
+          accessibilityRole="button"
+          accessibilityLabel="완료"
+          onPress={() => onSetHomeEditMode(null)}
+          style={({ pressed }) => [styles.editConfirmFab, pressed && ui.primaryPressed]}
+        >
+          <Check size={24} color={colors.white} strokeWidth={2.4} />
+        </Pressable>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1, position: 'relative' },
   home: { flexGrow: 1, paddingBottom: 24, position: 'relative' },
+  homeEditingPad: { paddingBottom: 86 },
   page: { paddingHorizontal: 20, paddingBottom: 20 },
   dday: { paddingHorizontal: 28, paddingTop: 4, paddingBottom: 20, gap: 2 },
   ddayLandscape: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: 8 },
@@ -431,54 +435,47 @@ const styles = StyleSheet.create({
   numeral: { fontFamily: fonts.number, letterSpacing: 0 },
   firstDay: { fontFamily: fonts.number, fontSize: 13, color: '#333333', letterSpacing: 0.8, marginTop: 2 },
   homeColumns: { flexDirection: 'row', gap: 20, alignItems: 'flex-start' },
+  homeQuoteWrap: {
+    alignItems: 'center',
+    marginTop: 6,
+    marginBottom: 4,
+  },
   homeQuote: {
     alignSelf: 'center',
     justifyContent: 'center',
-    minWidth: 72,
+    minWidth: 96,
     maxWidth: '88%',
     minHeight: 38,
     backgroundColor: colors.white,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1.3,
     borderColor: colors.ink,
-    marginTop: 6,
+    position: 'relative',
   },
   quoteText: { fontFamily: fonts.strong, fontSize: 13, lineHeight: 18, letterSpacing: -0.2, color: colors.ink, textAlign: 'center' },
-  quoteTail: {
+  quoteTailWrap: {
     position: 'absolute',
-    bottom: -6,
-    width: 10,
-    height: 10,
-    borderBottomWidth: 1.3,
-    borderRightWidth: 1.3,
-    borderColor: colors.ink,
-    backgroundColor: colors.white,
-    transform: [{ rotate: '45deg' }],
+    bottom: -7.5,
+    width: 14,
+    height: 8,
   },
-  quoteTailLeft: { left: '26%' },
-  quoteTailRight: { right: '26%' },
-  homeEditBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: colors.softPink,
-    marginBottom: 8,
-  },
-  donePill: {
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    borderRadius: 10,
+  quoteTailLeft: { left: 22 },
+  quoteTailRight: { right: 22 },
+  editConfirmFab: {
+    position: 'absolute',
+    bottom: 18,
+    alignSelf: 'center',
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: colors.primary,
-  },
-  donePillText: {
-    fontFamily: fonts.strong,
-    fontSize: 12,
-    color: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0px 4px 14px rgba(179, 40, 89, 0.32)',
+    elevation: 6,
+    zIndex: 30,
   },
   widgetGrid: {
     flexDirection: 'row',
@@ -505,7 +502,7 @@ const styles = StyleSheet.create({
     gap: 7,
     height: widgetHeights.sm,
     paddingHorizontal: 12,
-    borderRadius: 18,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     backgroundColor: colors.white,
@@ -524,7 +521,7 @@ const styles = StyleSheet.create({
     gap: 4,
     minHeight: touchTarget,
     marginTop: 4,
-    borderRadius: 12,
+    borderRadius: 8,
   },
   openBoardLinkText: {
     fontFamily: fonts.body,

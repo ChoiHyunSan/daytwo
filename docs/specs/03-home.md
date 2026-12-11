@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | **문서 ID** | `HOME` |
-| **관련 코드** | `src/features/couple-journal/HomeScreen.tsx`, `src/features/couple-journal/HomeFeed.tsx`, `src/features/couple-journal/CouplePair.tsx`, `src/features/couple-journal/JournalSheets.tsx` |
+| **관련 코드** | `src/features/couple-journal/home/HomeScreen.tsx`, `src/features/couple-journal/home/HomeFeed.tsx`, `src/features/couple-journal/home/CouplePair.tsx`, `src/features/couple-journal/shared/JournalSheets.tsx` |
 | **디자인 기준** | Figma v5 `홈 1` ~ `홈 6` / [01-design-system.md](01-design-system.md) |
 | **최종 갱신** | `2026-12-11` |
 
@@ -24,9 +24,9 @@
 | `HOME-02` | 디데이 설정 시트 | 우리 이름(최대 40자), 처음 만난 날(`YYYY-MM-DD`, 숫자 자동 하이픈 포맷), `사귄 당일을 1일로 계산하기` 스위치, `기념일 알림 받기` 스위치(네이티브 지원 시). | `X`/`Check` 헤더 + 하단 `저장`. 미저장 시 닫기 확인. |
 | `HOME-03` | 상단 `내 프로필` 팝오버 | 항목: `이름 변경` → `파트너 데이로그` → `상징 색상 변경` → 구분선 → `문의하기` → `파트너/내 프로필로 전환`. | 공통 흰 배경 팝오버([01-design-system.md](01-design-system.md#ds-10)). |
 | `HOME-04` | 상단 `설정` 팝오버 | 항목: `순서 변경` → `위젯 삭제` → `크기 변경` → `데이로그 숨기기/표시하기` → 구분선 → `메모 전체 보기` → `디데이 설정`. | 헤더 라벨 `설정`, 활성 모드 연분홍 강조. |
-| `HOME-05` | 말풍선 한마디 | 활성 화자(`active`)의 한마디를 글자 수에 맞춰 동적 너비(`minWidth: 72`, `maxWidth: 88%`)로 표시. 꼬리는 `active === 0` 좌측(`26%`), `active === 1` 우측(`26%`). | 최대 20자(`bubbleMaxLength`). 비어 있으면 기본 안내 문구 표시. 탭 시 `BubbleEditor` 열기. |
-| `HOME-06` | 커플 캐릭터 스테이지 | `CouplePair` 1024:535 비율 스테이지. 현재 `active` 사용자의 커플 코디 세트(`outfitSets[active]`)와 배경 표시. 탭 시 `AvatarDressing` 열기. | 상세 합성 규칙은 [07-avatar-studio.md](07-avatar-studio.md) 참조. |
-| `HOME-07` | 즐겨찾기 메모 위젯 | `pinned === true`인 메모만 `homeOrder` 오름차순으로 표시. 2열(`width >= 330`) 기준 좌상단 첫 슬롯(`topLeftSlot`)은 높이 `46px`의 `빠른 메모` 버튼 고정. 즐겨찾기 위젯이 0개이면 하단에 `메모 · 체크리스트 전체 보기` 링크 표시. | 위젯 크기 비율 `46:100:154`(간격 `8px`). 홈에서 `위젯 삭제`는 영구 삭제가 아니라 `pinned: false`(홈 숨김) 처리. |
+| `HOME-05` | 말풍선 한마디 | 활성 화자(`active`)의 한마디를 글자 수에 맞춰 동적 너비(`minWidth: 96`, `maxWidth: 88%`)로 표시. 꼬리는 SVG 삼각형(`14×8`)을 고정 오프셋(`active === 0` 좌측 `22px`, `active === 1` 우측 `22px`)으로 배치해 짧은 글자에서도 모양이 깨지지 않는다. | 최대 20자(`bubbleMaxLength`). 비어 있으면 기본 안내 문구 표시. 탭 시 `BubbleEditor` 열기. |
+| `HOME-06` | 커플 캐릭터 스테이지 | `CouplePair` 1024:526 비율 스테이지. 현재 `active` 사용자의 커플 코디 세트(`outfitSets[active]`)와 배경 표시. 탭 시 `AvatarDressing` 열기. | 상세 합성 규칙은 [07-avatar-studio.md](07-avatar-studio.md) 참조. |
+| `HOME-07` | 즐겨찾기 메모 위젯 · 편집 확인 FAB | `pinned === true`인 메모만 `homeOrder` 오름차순으로 표시. 2열(`width >= 330`) 기준 좌상단 첫 슬롯(`topLeftSlot`)은 높이 `46px`의 `빠른 메모` 버튼 고정. 위젯 편집 모드(`reorder`/`resize`/`delete`)에서는 상단 안내 배너 대신 화면 하단 중앙 원형 체크 버튼(`52×52`)으로 완료 처리한다. | 위젯 크기 비율 `46:100:154`(간격 `8px`). 홈에서 `위젯 삭제`는 영구 삭제가 아니라 `pinned: false`(홈 숨김) 처리. |
 | `HOME-08` | 홈 데이로그 피드 | `homeLayout.showFeed === true`일 때 노출. 상단에 `최신순`/`랜덤순` 정렬 팝오버와 `+` 기록 추가 버튼 배치. 카드마다 작성자(상징색 점+이름+날짜), 멀티 사진 캐러셀, 기분 3종 즉시 토글, 제목+본문 2줄(선두 중복 제목 자동 제거), `ㄴ 코멘트 남기기` 제공. | 넓은 화면(`columns`)에서는 좌측 위젯 / 우측 피드 2열 분할. 홈 피드 카드에는 `•••` 메뉴 미표시(상세 화면에서 제공). |
 
 ---
@@ -66,3 +66,4 @@
 | 날짜 | 규칙 ID | 변경 요약 |
 | --- | --- | --- |
 | `2026-12-11` | `HOME-01` ~ `HOME-08` | v5 내 프로필 팝오버, 롱프레스 위치 편집, 멀티 사진 스와이프, 빈 공간 탭 종료 포함 초안 작성 |
+| `2026-12-12` | `HOME-05` ~ `HOME-08` | 짧은 말풍선 SVG 꼬리 깨짐 수정, 위젯 편집 하단 중앙 원형 체크 버튼 전환, 홈 데이로그 사진 터치 흐림 제거 |

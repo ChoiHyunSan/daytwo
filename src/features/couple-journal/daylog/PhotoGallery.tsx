@@ -1,11 +1,11 @@
 import { Copy, Plus, UserRound, UsersRound } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import type { DaylogEntry } from '../../shared/domain/model';
-import { hapticLight } from '../../shared/ui/haptics';
-import { PullToRefresh } from '../../shared/ui/PullToRefresh';
-import { colors, touchTarget, ui, useLayout } from '../../shared/ui/ui';
+import type { DaylogEntry } from '../../../shared/domain/model';
+import { hapticLight } from '../../../shared/ui/haptics';
+import { PullToRefresh } from '../../../shared/ui/PullToRefresh';
+import { colors, touchTarget, ui, useLayout } from '../../../shared/ui/ui';
 import { PhotoMedia } from './PhotoMedia';
 
 export function PhotoGallery({
@@ -86,6 +86,10 @@ export function PhotoGallery({
         numColumns={columns}
         columnWrapperStyle={styles.galleryRow}
         contentContainerStyle={styles.gallery}
+        initialNumToRender={12}
+        maxToRenderPerBatch={9}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         {...scrollProps}
         onScroll={onScroll}
         ListHeaderComponent={
@@ -141,7 +145,7 @@ export function PhotoGallery({
               accessibilityRole="button"
               accessibilityLabel={item.title}
               onPress={() => open(item, 0)}
-              style={({ pressed }) => [{ width: tileWidth }, pressed && ui.dim]}
+              style={{ width: tileWidth }}
             >
               <PhotoMedia id={id} mime={id ? media[id] : undefined} portrait />
               {item.media.length > 1 && (
