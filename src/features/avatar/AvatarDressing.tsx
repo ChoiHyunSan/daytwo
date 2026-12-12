@@ -209,7 +209,10 @@ export function AvatarDressing({
     }
   }
 
-  const categoryTabs = studioSections.map(([key, label]) => (
+  const hairFaceSections = studioSections.slice(0, 6);
+  const outfitSections = studioSections.slice(6);
+
+  const renderCategoryTab = ([key, label]: readonly [StudioSection, string]) => (
     <Pressable
       key={key}
       accessibilityRole="tab"
@@ -222,7 +225,7 @@ export function AvatarDressing({
         {label}
       </Text>
     </Pressable>
-  ));
+  );
 
   const kitPicker = (
     <View style={styles.kitOptions}>
@@ -412,16 +415,10 @@ export function AvatarDressing({
           </ScrollView>
         ) : (
           <View style={styles.options}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.sectionScroll}
-              contentContainerStyle={styles.sectionScrollContent}
-            >
-              <View accessibilityRole="tablist" style={styles.sections}>
-                {categoryTabs}
-              </View>
-            </ScrollView>
+            <View accessibilityRole="tablist" style={styles.sectionRows}>
+              <View style={styles.sections}>{hairFaceSections.map(renderCategoryTab)}</View>
+              <View style={styles.sections}>{outfitSections.map(renderCategoryTab)}</View>
+            </View>
             {(showHairHiddenBanner || showOutfitActiveBanner) && (
               <View style={styles.overrideBanner} testID="wardrobe-override-banner">
                 <Text numberOfLines={2} style={styles.overrideBannerText}>
@@ -585,15 +582,14 @@ const styles = StyleSheet.create({
   options: { flex: 1, minWidth: 0, minHeight: 0 },
   optionList: { flex: 1 },
   optionContent: { paddingVertical: optionPadding, gap: 8 },
-  sectionScroll: { flexGrow: 0, flexShrink: 0 },
-  sectionScrollContent: { flexGrow: 1 },
-  sections: { flexGrow: 1, flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line },
+  sectionRows: { flexShrink: 0 },
+  sections: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line },
   section: {
-    flexShrink: 0, minWidth: touchTarget, minHeight: touchTarget, paddingHorizontal: 10,
+    flex: 1, minHeight: 38, paddingHorizontal: 4,
     justifyContent: 'center', alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent',
   },
   activeSection: { borderBottomColor: colors.primary },
-  sectionLabel: { color: colors.muted, fontFamily: fonts.body, fontSize: 13 },
+  sectionLabel: { color: colors.muted, fontFamily: fonts.body, fontSize: 12.5 },
   activeSectionLabel: { color: colors.primary, fontFamily: fonts.strong },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   referenceTiles: { gap: 12 },
