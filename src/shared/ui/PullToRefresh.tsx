@@ -12,13 +12,12 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { hapticSelection } from './haptics';
 
 const primaryColor = '#B32859';
-const dragDeadZone = 10;
+const dragDeadZone = 18;
 const triggerThreshold = 58;
 const holdHeight = 56;
-const maxPull = 112;
+const maxPull = 104;
 
 export type PullToRefreshRenderProps = {
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
@@ -38,7 +37,7 @@ const staticScrollProps = {
 function rubberBand(rawDy: number) {
   const effective = rawDy - dragDeadZone;
   if (effective <= 0) return 0;
-  return maxPull * (1 - Math.exp(-effective / 135));
+  return maxPull * (1 - Math.exp(-effective / 140));
 }
 
 export function PullToRefresh({
@@ -64,18 +63,17 @@ export function PullToRefresh({
   const pullY = useRef(new Animated.Value(0)).current;
   const rootRef = useRef<View>(null);
   const scrollOffsetY = useRef(0);
+  const startedAtTopRef = useRef(false);
   const pullingRef = useRef(false);
   const lastPullEndRef = useRef(0);
-  const thresholdCrossed = useRef(false);
   const lastDyRef = useRef(0);
-  const [pulling, setPulling] = useState(false);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const node = rootRef.current as unknown as HTMLElement | null;
     if (!node?.addEventListener) return;
     const blockClick = (event: MouseEvent) => {
-      if (pullingRef.current || Date.now() - lastPullEndRef.current < 250) {
+      if (pullingRef.current || Date.now() - lastPullEndRef.current < 260) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -83,11 +81,6 @@ export function PullToRefresh({
     node.addEventListener('click', blockClick, true);
     return () => node.removeEventListener('click', blockClick, true);
   }, []);
-
-  function releasePull() {
-    lastPullEndRef.current = Date.now();
-    setPulling(false);
-  }
 
   const isActive = enabled && Boolean(onRefresh);
   const stateRef = useRef({ enabled: isActive, refreshing, onRefresh, reduced });
@@ -100,19 +93,19 @@ export function PullToRefresh({
       } else {
         Animated.spring(pullY, {
           toValue: holdHeight,
-          speed: 18,
-          bounciness: 2,
+          speed: 20,
+          bounciness: 0,
           useNativeDriver: true,
         }).start();
       }
-    } else {
+    } else if (!pullingRef.current) {
       if (reduced) {
         pullY.setValue(0);
       } else {
-        Animated.spring(pullY, {
+        Animated.timing(pullY, {
           toValue: 0,
-          speed: 16,
-          bounciness: 1,
+          duration: 210,
+          easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }).start();
       }
@@ -126,57 +119,44 @@ export function PullToRefresh({
       Gesture.Pan()
         .runOnJS(true)
         .enabled(isActive)
+        .maxPointers(1)
+        .shouldCancelWhenOutside(false)
         .activeOffsetY(dragDeadZone)
-        .failOffsetY(-6)
-        .failOffsetX([-14, 14])
+        .failOffsetY(-8)
+        .failOffsetX([-16, 16])
         .simultaneousWithExternalGesture(nativeScroll)
+        .onBegin(() => {
+          // Only allow pull-to-refresh when the gesture actually begins at the top
+          startedAtTopRef.current = scrollOffsetY.current <= 1;
+        })
         .onStart(() => {
           const { enabled: active, refreshing: busy } = stateRef.current;
-          if (!active || busy || scrollOffsetY.current > 1) {
+          if (!active || busy || !startedAtTopRef.current || scrollOffsetY.current > 1) {
             pullingRef.current = false;
             return;
           }
           pullY.stopAnimation();
           pullingRef.current = true;
-          thresholdCrossed.current = false;
           lastDyRef.current = 0;
-          setPulling(true);
         })
         .onUpdate((event) => {
           if (!pullingRef.current) return;
           if (scrollOffsetY.current > 2) {
             pullingRef.current = false;
-            releasePull();
+            lastPullEndRef.current = Date.now();
             pullY.setValue(0);
             return;
           }
           lastDyRef.current = event.translationY;
-          const next = rubberBand(event.translationY);
-          pullY.setValue(next);
-          if (next >= triggerThreshold && !thresholdCrossed.current) {
-            thresholdCrossed.current = true;
-            hapticSelection();
-          } else if (next < triggerThreshold && thresholdCrossed.current) {
-            thresholdCrossed.current = false;
-          }
+          pullY.setValue(rubberBand(event.translationY));
         })
         .onEnd((event) => {
           if (!pullingRef.current) return;
           pullingRef.current = false;
-          releasePull();
+          lastPullEndRef.current = Date.now();
           const next = rubberBand(Math.max(event.translationY, lastDyRef.current));
           const { onRefresh: trigger, reduced: reduceMotion } = stateRef.current;
           if (next >= triggerThreshold && trigger) {
-            if (reduceMotion) {
-              pullY.setValue(holdHeight);
-            } else {
-              Animated.spring(pullY, {
-                toValue: holdHeight,
-                speed: 18,
-                bounciness: 2,
-                useNativeDriver: true,
-              }).start();
-            }
             trigger();
             return;
           }
@@ -185,17 +165,17 @@ export function PullToRefresh({
           } else {
             Animated.timing(pullY, {
               toValue: 0,
-              duration: 210,
+              duration: 200,
               easing: Easing.out(Easing.cubic),
               useNativeDriver: true,
             }).start();
           }
         })
         .onFinalize(() => {
+          startedAtTopRef.current = false;
           if (!pullingRef.current) return;
           pullingRef.current = false;
-          thresholdCrossed.current = false;
-          releasePull();
+          lastPullEndRef.current = Date.now();
           if (stateRef.current.reduced) {
             pullY.setValue(0);
           } else {
@@ -218,18 +198,18 @@ export function PullToRefresh({
   );
 
   const loaderOpacity = pullY.interpolate({
-    inputRange: [0, 14, holdHeight],
+    inputRange: [0, 12, holdHeight],
     outputRange: [0, 0.55, 1],
     extrapolate: 'clamp',
   });
   const loaderScale = pullY.interpolate({
     inputRange: [0, triggerThreshold, maxPull],
-    outputRange: [0.68, 1, 1.08],
+    outputRange: [0.72, 1, 1.06],
     extrapolate: 'clamp',
   });
   const loaderTranslateY = pullY.interpolate({
     inputRange: [0, holdHeight, maxPull],
-    outputRange: [-18, 0, 14],
+    outputRange: [-18, 0, 12],
     extrapolate: 'clamp',
   });
   const iconRotate = pullY.interpolate({
@@ -237,8 +217,6 @@ export function PullToRefresh({
     outputRange: ['0deg', '220deg', '320deg'],
     extrapolate: 'clamp',
   });
-
-  const showIndicator = pulling || refreshing;
 
   return (
     <GestureDetector gesture={pan}>
@@ -256,18 +234,15 @@ export function PullToRefresh({
           <View style={styles.indicatorBadge}>
             {refreshing ? (
               <ActivityIndicator size="small" color={primaryColor} />
-            ) : showIndicator ? (
+            ) : (
               <Animated.View style={{ transform: [{ rotate: iconRotate }] }}>
                 <RefreshCw size={16} color={primaryColor} strokeWidth={2.2} />
               </Animated.View>
-            ) : null}
+            )}
           </View>
         </Animated.View>
 
-        <Animated.View
-          pointerEvents={pulling ? 'none' : 'auto'}
-          style={[styles.content, { transform: [{ translateY: pullY }] }]}
-        >
+        <Animated.View style={[styles.content, { transform: [{ translateY: pullY }] }]}>
           <GestureDetector gesture={nativeScroll}>
             {children({ onScroll: handleScroll, scrollProps: staticScrollProps })}
           </GestureDetector>

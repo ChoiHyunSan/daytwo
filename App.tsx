@@ -26,7 +26,6 @@ import { scheduleReminders } from './src/services/reminders/reminders';
 import { defaultJournalRepository } from './src/services/repository/localJournalRepository';
 import { remoteJournalRepository } from './src/services/repository/remoteJournalRepository';
 import { daysBetween, localDate, upcoming, type DaylogEntry } from './src/shared/domain/model';
-import { hapticLight } from './src/shared/ui/haptics';
 import { Button, colors, IconButton, Notice, touchTarget, ui, useLayout } from './src/shared/ui/ui';
 
 const tabs = [
@@ -105,7 +104,6 @@ function AppContent() {
   });
 
   const handleRefresh = useCallback(() => {
-    hapticLight();
     setToday(localDate());
     void refresh();
   }, [refresh]);
