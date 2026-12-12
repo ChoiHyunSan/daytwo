@@ -1,14 +1,12 @@
 import { VideoView, useVideoPlayer } from 'expo-video';
-import { ImagePlus, X } from 'lucide-react-native';
+import { ImagePlus } from 'lucide-react-native';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated, Image, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions,
-} from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Animated, Image, Platform, StyleSheet, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { isDemo } from '../../../config/appVariant';
 import { localSource, releaseSource, remoteSource } from '../../../services/media/media';
 import { resolveRemoteMedia } from '../../../services/media/remoteMediaResolver';
-import { colors, ui } from '../../../shared/ui/ui';
+import { colors } from '../../../shared/ui/ui';
 import { coupleDemoMedia } from '../coupleDemoMedia';
 
 function Movie({ uri }: { uri: string }) {
@@ -87,111 +85,6 @@ export const PhotoMedia = memo(function PhotoMedia({
   );
 });
 
-function FullscreenPhotoViewer({
-  id,
-  mime,
-  onClose,
-}: {
-  id: string;
-  mime?: string;
-  onClose: () => void;
-}) {
-  const { width, height } = useWindowDimensions();
-  const scale = useRef(new Animated.Value(1)).current;
-  const tx = useRef(new Animated.Value(0)).current;
-  const ty = useRef(new Animated.Value(0)).current;
-  const stateRef = useRef({ scale: 1, tx: 0, ty: 0, startScale: 1, startTx: 0, startTy: 0 });
-  const useNative = Platform.OS !== 'web';
-
-  function animateTo(nextScale: number, nextTx = 0, nextTy = 0) {
-    stateRef.current.scale = nextScale;
-    stateRef.current.tx = nextTx;
-    stateRef.current.ty = nextTy;
-    Animated.parallel([
-      Animated.spring(scale, { toValue: nextScale, speed: 24, bounciness: 0, useNativeDriver: useNative }),
-      Animated.spring(tx, { toValue: nextTx, speed: 24, bounciness: 0, useNativeDriver: useNative }),
-      Animated.spring(ty, { toValue: nextTy, speed: 24, bounciness: 0, useNativeDriver: useNative }),
-    ]).start();
-  }
-
-  const gesture = useMemo(() => {
-    const pinch = Gesture.Pinch()
-      .runOnJS(true)
-      .onBegin(() => {
-        stateRef.current.startScale = stateRef.current.scale;
-      })
-      .onUpdate((event) => {
-        const next = Math.max(1, Math.min(4, stateRef.current.startScale * event.scale));
-        stateRef.current.scale = next;
-        scale.setValue(next);
-      })
-      .onEnd(() => {
-        if (stateRef.current.scale <= 1.05) animateTo(1, 0, 0);
-      });
-
-    const pan = Gesture.Pan()
-      .runOnJS(true)
-      .minDistance(6)
-      .onBegin(() => {
-        stateRef.current.startTx = stateRef.current.tx;
-        stateRef.current.startTy = stateRef.current.ty;
-      })
-      .onUpdate((event) => {
-        if (stateRef.current.scale <= 1.02) return;
-        const maxX = (width * (stateRef.current.scale - 1)) / 2;
-        const maxY = (height * 0.45 * (stateRef.current.scale - 1)) / 2;
-        const nextX = Math.max(-maxX, Math.min(maxX, stateRef.current.startTx + event.translationX));
-        const nextY = Math.max(-maxY, Math.min(maxY, stateRef.current.startTy + event.translationY));
-        stateRef.current.tx = nextX;
-        stateRef.current.ty = nextY;
-        tx.setValue(nextX);
-        ty.setValue(nextY);
-      });
-
-    const doubleTap = Gesture.Tap()
-      .numberOfTaps(2)
-      .maxDelay(260)
-      .runOnJS(true)
-      .onEnd(() => {
-        if (stateRef.current.scale > 1.2) animateTo(1, 0, 0);
-        else animateTo(2.4, 0, 0);
-      });
-
-    return Gesture.Simultaneous(pinch, pan, doubleTap);
-  }, [width, height, scale, tx, ty]);
-
-  return (
-    <Modal transparent visible animationType="fade" onRequestClose={onClose}>
-      <GestureHandlerRootView style={styles.lightboxRoot}>
-        <Pressable
-          accessible={false}
-          onPress={onClose}
-          style={StyleSheet.absoluteFill}
-        />
-        <GestureDetector gesture={gesture}>
-          <Animated.View
-            style={[
-              styles.lightboxStage,
-              { width, height: height * 0.82 },
-              { transform: [{ translateX: tx }, { translateY: ty }, { scale }] },
-            ]}
-          >
-            <PhotoMedia id={id} mime={mime} view />
-          </Animated.View>
-        </GestureDetector>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="사진 확대 닫기"
-          onPress={onClose}
-          style={styles.lightboxClose}
-        >
-          <X size={22} color={colors.white} strokeWidth={2.2} />
-        </Pressable>
-      </GestureHandlerRootView>
-    </Modal>
-  );
-}
-
 export const ZoomablePhoto = memo(function ZoomablePhoto({
   id,
   mime,
@@ -209,48 +102,38 @@ export const ZoomablePhoto = memo(function ZoomablePhoto({
 }) {
   const isVideo = Boolean(mime?.startsWith('video/'));
   const [zooming, setZooming] = useState(false);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
   const sizeRef = useRef({ width: 320, height: 400 });
   const scale = useRef(new Animated.Value(1)).current;
   const tx = useRef(new Animated.Value(0)).current;
   const ty = useRef(new Animated.Value(0)).current;
   const useNative = Platform.OS !== 'web';
 
-  const gesture = useMemo(() => {
-    // Instagram-style in-feed 2-finger pinch zoom (springs back on release; never blocks 1-finger scroll)
-    const pinch = Gesture.Pinch()
-      .runOnJS(true)
-      .onBegin(() => {
-        setZooming(true);
-      })
-      .onUpdate((event) => {
-        const clamped = Math.max(1, Math.min(3.5, event.scale));
-        scale.setValue(clamped);
-        const cx = sizeRef.current.width / 2;
-        const cy = sizeRef.current.height / 2;
-        const factor = (clamped - 1) / clamped;
-        tx.setValue((cx - event.focalX) * factor);
-        ty.setValue((cy - event.focalY) * factor);
-      })
-      .onFinalize(() => {
-        Animated.parallel([
-          Animated.spring(scale, { toValue: 1, speed: 24, bounciness: 0, useNativeDriver: useNative }),
-          Animated.spring(tx, { toValue: 0, speed: 24, bounciness: 0, useNativeDriver: useNative }),
-          Animated.spring(ty, { toValue: 0, speed: 24, bounciness: 0, useNativeDriver: useNative }),
-        ]).start(() => setZooming(false));
-      });
-
-    // Double-tap opens full-screen zoomable viewer (works seamlessly on mobile & web)
-    const doubleTap = Gesture.Tap()
-      .numberOfTaps(2)
-      .maxDelay(260)
-      .runOnJS(true)
-      .onEnd(() => {
-        setLightboxOpen(true);
-      });
-
-    return Gesture.Exclusive(pinch, doubleTap);
-  }, [scale, tx, ty, useNative]);
+  // Pure 2-finger pinch zoom only (no tap/double-tap modal, never intercepts 1-finger scroll)
+  const pinch = useMemo(
+    () =>
+      Gesture.Pinch()
+        .runOnJS(true)
+        .onBegin(() => {
+          setZooming(true);
+        })
+        .onUpdate((event) => {
+          const clamped = Math.max(1, Math.min(3.5, event.scale));
+          scale.setValue(clamped);
+          const cx = sizeRef.current.width / 2;
+          const cy = sizeRef.current.height / 2;
+          const factor = (clamped - 1) / clamped;
+          tx.setValue((cx - event.focalX) * factor);
+          ty.setValue((cy - event.focalY) * factor);
+        })
+        .onFinalize(() => {
+          Animated.parallel([
+            Animated.spring(scale, { toValue: 1, speed: 24, bounciness: 0, useNativeDriver: useNative }),
+            Animated.spring(tx, { toValue: 0, speed: 24, bounciness: 0, useNativeDriver: useNative }),
+            Animated.spring(ty, { toValue: 0, speed: 24, bounciness: 0, useNativeDriver: useNative }),
+          ]).start(() => setZooming(false));
+        }),
+    [scale, tx, ty, useNative],
+  );
 
   if (isVideo) {
     return <PhotoMedia id={id} mime={mime} view={view} portrait={portrait} frame3x4={frame3x4} fill={fill} />;
@@ -263,14 +146,11 @@ export const ZoomablePhoto = memo(function ZoomablePhoto({
         sizeRef.current = { width: nativeEvent.layout.width, height: nativeEvent.layout.height };
       }}
     >
-      <GestureDetector gesture={gesture}>
+      <GestureDetector gesture={pinch}>
         <Animated.View style={{ transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}>
           <PhotoMedia id={id} mime={mime} view={view} portrait={portrait} frame3x4={frame3x4} fill={fill} />
         </Animated.View>
       </GestureDetector>
-      {lightboxOpen && (
-        <FullscreenPhotoViewer id={id} mime={mime} onClose={() => setLightboxOpen(false)} />
-      )}
     </View>
   );
 });
@@ -288,25 +168,4 @@ const styles = StyleSheet.create({
   mediaFrame3x4: { aspectRatio: 3 / 4, backgroundColor: '#F2F2F2' },
   image: { width: '100%', height: '100%' },
   zoomElevated: { zIndex: 50, elevation: 16 },
-  lightboxRoot: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.92)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lightboxStage: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lightboxClose: {
-    position: 'absolute',
-    top: 44,
-    right: 18,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });
