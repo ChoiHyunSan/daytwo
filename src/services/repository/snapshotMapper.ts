@@ -1,0 +1,252 @@
+import type {
+  CoupleJournal,
+  CoupleOutfitSet,
+  HomeLayout,
+  MemoBackground,
+  MemoNote,
+  MemoTextColor,
+  PersonIndex,
+  PhotoComment,
+  Schedule,
+  SearchScope,
+} from '../../features/couple-journal/coupleJournal';
+import {
+  defaultHomeLayout,
+  normalizeJournal,
+} from '../../features/couple-journal/coupleJournal';
+import type { AvatarKit, AvatarLook, DaylogEntry } from '../../shared/domain/model';
+import type { ApiOutfitSet, ApiSnapshot } from '../api/daytwoApi';
+
+export type LocalDevicePrefs = {
+  homeLayout: HomeLayout;
+  anniversaryReminder: boolean;
+  searchHistory: Partial<Record<SearchScope, string[]>>;
+  memoHomeOrders: Record<string, number>;
+  memoCollapsed: Record<string, boolean>;
+  scheduleReminders: Record<string, boolean>;
+};
+
+export type SyncVersions = {
+  spaceId: string;
+  spaceVersion: number;
+  memoVersions: Map<string, number>;
+  scheduleVersions: Map<string, number>;
+  daylogVersions: Map<string, number>;
+};
+
+const STUDIO_KEYS = [
+  'bang',
+  'side',
+  'eye',
+  'brow',
+  'mouth',
+  'blush',
+  'top',
+  'bottom',
+  'outfit',
+  'shoe',
+  'accessory',
+] as const;
+
+function serializeLook(look?: AvatarLook): Record<string, string> | undefined {
+  if (!look?.studio) return undefined;
+  const out: Record<string, string> = {};
+  for (const key of STUDIO_KEYS) {
+    const val = look.studio[key];
+    if (typeof val === 'string') out[key] = val;
+    else if (key === 'brow' && val === null) out[key] = '';
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+function deserializeLook(kit: AvatarKit, raw?: Record<string, string>): AvatarLook | undefined {
+  if (!raw || typeof raw !== 'object' || Object.keys(raw).length === 0) return undefined;
+  if (!raw.bang || !raw.eye || !raw.mouth || !raw.top || !raw.bottom) return undefined;
+  return {
+    kit,
+    studio: {
+      bang: raw.bang,
+      side: raw.side ?? '',
+      eye: raw.eye,
+      brow: raw.brow ? raw.brow : null,
+      mouth: raw.mouth,
+      ...(raw.blush ? { blush: raw.blush } : {}),
+      top: raw.top,
+      bottom: raw.bottom,
+      ...(raw.outfit ? { outfit: raw.outfit } : {}),
+      ...(raw.shoe ? { shoe: raw.shoe } : {}),
+      ...(raw.accessory ? { accessory: raw.accessory } : {}),
+    },
+  };
+}
+
+export function toApiOutfitSet(set?: CoupleOutfitSet): ApiOutfitSet {
+  if (!set) return {};
+  const male = serializeLook(set.male);
+  const female = serializeLook(set.female);
+  return {
+    ...(male ? { male } : {}),
+    ...(female ? { female } : {}),
+    ...(set.background ? { background: set.background } : {}),
+  };
+}
+
+export function fromApiOutfitSet(raw?: ApiOutfitSet): CoupleOutfitSet | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const male = deserializeLook('male', raw.male);
+  const female = deserializeLook('female', raw.female);
+  const background = typeof raw.background === 'string' && raw.background ? raw.background : undefined;
+  if (!male && !female && !background) return undefined;
+  return {
+    ...(male ? { male } : {}),
+    ...(female ? { female } : {}),
+    ...(background ? { background } : {}),
+  };
+}
+
+export function extractLocalPrefs(journal: CoupleJournal): LocalDevicePrefs {
+  const memoHomeOrders: Record<string, number> = {};
+  const memoCollapsed: Record<string, boolean> = {};
+  for (const memo of journal.memos) {
+    memoHomeOrders[memo.id] = memo.homeOrder;
+    if (memo.collapsed) memoCollapsed[memo.id] = true;
+  }
+  const scheduleReminders: Record<string, boolean> = {};
+  for (const item of journal.schedules) {
+    if (item.reminder) scheduleReminders[item.id] = true;
+  }
+  return {
+    homeLayout: journal.homeLayout ?? defaultHomeLayout,
+    anniversaryReminder: Boolean(journal.anniversaryReminder),
+    searchHistory: journal.searchHistory ?? {},
+    memoHomeOrders,
+    memoCollapsed,
+    scheduleReminders,
+  };
+}
+
+export function snapshotToJournal(
+  snapshot: ApiSnapshot,
+  prefs: Partial<LocalDevicePrefs> = {},
+): { journal: CoupleJournal; versions: SyncVersions } {
+  const names: [string, string] = ['', ''];
+  const bubbles: [string, string] = ['', ''];
+  const outfitSets: Partial<Record<PersonIndex, CoupleOutfitSet>> = {};
+
+  for (const member of snapshot.members) {
+    const slot: PersonIndex = member.slot === 0 ? 0 : 1;
+    names[slot] = member.displayName ?? '';
+    bubbles[slot] = member.bubble ?? '';
+    const mapped = fromApiOutfitSet(member.outfitSet);
+    if (mapped) outfitSets[slot] = mapped;
+  }
+
+  const memoVersions = new Map<string, number>();
+  const memos: MemoNote[] = snapshot.memos.map((m) => {
+    memoVersions.set(m.id, m.version);
+    const homeOrder = prefs.memoHomeOrders?.[m.id] ?? m.order;
+    return {
+      id: m.id,
+      title: m.title,
+      body: m.body,
+      owner: m.owner,
+      category: m.category ?? undefined,
+      pinned: m.pinned,
+      collapsed: Boolean(prefs.memoCollapsed?.[m.id]),
+      size: m.size,
+      order: m.order,
+      homeOrder,
+      background: m.background as MemoBackground,
+      textColor: (m.textColor ?? '#000000') as MemoTextColor,
+      checklist: m.checklist,
+      items: m.items,
+      images: m.images,
+      bold: m.bold,
+      underline: m.underline,
+      italic: m.italic,
+      fontSize: m.fontSize ?? 15,
+    };
+  });
+
+  const scheduleVersions = new Map<string, number>();
+  const schedules: Schedule[] = snapshot.schedules.map((s) => {
+    scheduleVersions.set(s.id, s.version);
+    return {
+      id: s.id,
+      title: s.title,
+      date: s.date,
+      endDate: s.endDate,
+      start: s.start,
+      end: s.end,
+      allDay: s.allDay,
+      note: s.note,
+      location: s.location,
+      reminder: Boolean(prefs.scheduleReminders?.[s.id]),
+      owner: s.owner,
+    };
+  });
+
+  const daylogVersions = new Map<string, number>();
+  const authors: Record<string, PersonIndex> = {};
+  const records: DaylogEntry[] = snapshot.daylogs.map((d) => {
+    daylogVersions.set(d.id, d.version);
+    authors[d.id] = d.authorSlot === 0 ? 0 : 1;
+    const rawTitle = (d.title ?? '').trim();
+    const rawNote = d.note ?? '';
+    const note = !rawNote.trim()
+      ? rawTitle
+      : !rawTitle || rawNote.trim().startsWith(rawTitle)
+        ? rawNote
+        : `${rawTitle}\n${rawNote}`;
+    return {
+      id: d.id,
+      version: d.version,
+      date: d.date,
+      note,
+      location: d.location ?? '',
+      media: d.mediaIds ?? [],
+    };
+  });
+
+  const comments: Record<string, PhotoComment[]> = {};
+  for (const [daylogId, list] of Object.entries(snapshot.comments ?? {})) {
+    comments[daylogId] = list.map((c) => ({
+      id: c.id,
+      author: c.authorSlot === 0 ? 0 : 1,
+      note: c.note,
+    }));
+  }
+
+  const journal = normalizeJournal({
+    name: snapshot.space.name,
+    firstDay: snapshot.space.firstDay,
+    includeFirstDay: snapshot.space.includeFirstDay,
+    anniversaryReminder: Boolean(prefs.anniversaryReminder),
+    names,
+    bubbles,
+    active: snapshot.space.mySlot === 0 ? 0 : 1,
+    partnerConnected: snapshot.members.length >= 2,
+    outfitSets,
+    records,
+    authors,
+    comments,
+    media: snapshot.media ?? {},
+    memos,
+    memoCategories: snapshot.memoCategories ?? [],
+    symbolColors: snapshot.space.symbolColors,
+    searchHistory: prefs.searchHistory ?? {},
+    homeLayout: prefs.homeLayout ?? defaultHomeLayout,
+    schedules,
+  });
+
+  return {
+    journal,
+    versions: {
+      spaceId: snapshot.space.id,
+      spaceVersion: snapshot.space.version,
+      memoVersions,
+      scheduleVersions,
+      daylogVersions,
+    },
+  };
+}

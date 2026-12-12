@@ -1,6 +1,6 @@
 import { setStringAsync } from 'expo-clipboard';
 import { ArrowLeft, Check, Copy, Heart, HelpCircle, Link2, X } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { reminderSupported, requestReminders } from '../../../services/reminders/reminders';
 import { dateInput, dateLabel, daysBetween, upcoming, validDate } from '../../../shared/domain/model';
@@ -257,25 +257,78 @@ export function PartnerInviteSheet({
   coupleName,
   close,
   onMarkConnected,
+  onCreateInvite,
+  onAcceptInvite,
 }: {
   coupleName: string;
   close: () => void;
   onMarkConnected: () => Promise<void>;
+  onCreateInvite?: () => Promise<{ code: string; expiresAt: string }>;
+  onAcceptInvite?: (code: string) => Promise<void>;
 }) {
-  const inviteCode = useMemo(() => {
+  const isRemote = Boolean(onCreateInvite && onAcceptInvite);
+  const localCode = useMemo(() => {
     const seed = (coupleName || 'DAYTWO').split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 999999, 1024);
     return `DAY2-${String(seed).padStart(6, '0')}`;
   }, [coupleName]);
+  const [remoteInvite, setRemoteInvite] = useState<{ code: string; expiresAt: string }>();
+  const [inputCode, setInputCode] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const inviteCode = isRemote ? (remoteInvite?.code ?? '') : localCode;
+
+  useEffect(() => {
+    if (!onCreateInvite) return;
+    let alive = true;
+    setBusy(true);
+    void onCreateInvite()
+      .then((res) => {
+        if (alive) setRemoteInvite(res);
+      })
+      .catch((err) => {
+        if (alive) setError(err instanceof Error ? err.message : '초대 코드를 만들 수 없어요.');
+      })
+      .finally(() => {
+        if (alive) setBusy(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [onCreateInvite]);
+
   async function copyInvite() {
+    if (!inviteCode) return;
     try {
-      const link = `https://daytwo.app/invite/${inviteCode}`;
-      if (!(await setStringAsync(link))) throw new Error('Clipboard unavailable');
-      setFeedback('초대 링크를 복사했어요. (서버 연동 시 실제 초대가 활성화돼요)');
+      const value = isRemote ? inviteCode : `https://daytwo.app/invite/${inviteCode}`;
+      if (!(await setStringAsync(value))) throw new Error('Clipboard unavailable');
+      setError('');
+      setFeedback(
+        isRemote
+          ? '초대 코드를 복사했어요. 파트너에게 전달해 주세요.'
+          : '초대 링크를 복사했어요. (서버 연동 시 실제 초대가 활성화돼요)',
+      );
     } catch {
-      setFeedback('초대 링크를 복사할 수 없어요.');
+      setError('초대 코드를 복사할 수 없어요.');
+    }
+  }
+
+  async function submitAccept() {
+    const clean = inputCode.trim().toUpperCase();
+    if (clean.length < 4 || !onAcceptInvite) {
+      setError('파트너에게 받은 초대 코드를 입력해 주세요.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await onAcceptInvite(clean);
+      close();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '초대 코드를 확인할 수 없어요.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -285,7 +338,7 @@ export function PartnerInviteSheet({
       await onMarkConnected();
       close();
     } catch {
-      setFeedback('연결 상태를 저장할 수 없어요.');
+      setError('연결 상태를 저장할 수 없어요.');
     } finally {
       setBusy(false);
     }
@@ -293,22 +346,50 @@ export function PartnerInviteSheet({
 
   return (
     <Sheet title="파트너 초대" close={close} locked={busy} headerLeftIcon={X}>
-      <Notice text="아직 파트너와 연결되지 않았어요. 초대 링크를 보내 함께 데이투를 시작해 보세요." />
+      <Notice text="아직 파트너와 연결되지 않았어요. 초대 코드를 보내거나 파트너의 코드를 입력해 연결하세요." />
       <View style={styles.inviteCard}>
         <View style={styles.inviteRow}>
           <Link2 size={16} color={colors.primary} strokeWidth={1.9} />
-          <Text style={styles.inviteLabel}>내 초대 코드</Text>
+          <Text style={styles.inviteLabel}>내 초대 코드{isRemote ? ' (24시간 유효)' : ''}</Text>
         </View>
-        <Text style={styles.inviteCode}>{inviteCode}</Text>
+        <Text style={styles.inviteCode}>{inviteCode || (busy ? '코드 생성 중...' : '-')}</Text>
       </View>
+      {!!error && <Notice text={error} error />}
       {!!feedback && <Notice text={feedback} />}
-      <Button title="초대 링크 복사" icon={Copy} onPress={() => void copyInvite()} />
       <Button
-        title="파트너 연결 완료로 전환 (프로토타입)"
-        variant="outline"
-        disabled={busy}
-        onPress={() => void completeConnection()}
+        title={isRemote ? '초대 코드 복사' : '초대 링크 복사'}
+        icon={Copy}
+        disabled={busy || !inviteCode}
+        onPress={() => void copyInvite()}
       />
+      {isRemote ? (
+        <>
+          <Field
+            label="파트너 초대 코드 입력"
+            placeholder="예: A1B2C3D4"
+            value={inputCode}
+            onChangeText={(value) => {
+              setInputCode(value);
+              setError('');
+            }}
+            maxLength={32}
+            autoCapitalize="characters"
+          />
+          <Button
+            title="초대 코드로 연결하기"
+            variant="outline"
+            disabled={busy || inputCode.trim().length < 4}
+            onPress={() => void submitAccept()}
+          />
+        </>
+      ) : (
+        <Button
+          title="파트너 연결 완료로 전환 (프로토타입)"
+          variant="outline"
+          disabled={busy}
+          onPress={() => void completeConnection()}
+        />
+      )}
     </Sheet>
   );
 }

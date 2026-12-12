@@ -20,9 +20,11 @@ test('computeAndroidVersionCode maps semver to monotonic positive integers and s
 test('app.config.js builds distinct production and demo Android configs with versionCode and signing plugin', () => {
   const prevVariant = process.env.EXPO_PUBLIC_APP_VARIANT;
   const prevCode = process.env.ANDROID_VERSION_CODE;
+  const prevGoogle = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
   try {
     delete process.env.EXPO_PUBLIC_APP_VARIANT;
     delete process.env.ANDROID_VERSION_CODE;
+    process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = '123-abc.apps.googleusercontent.com';
 
     const prod = appConfig({ config: { ...appJson.expo, version: '1.2.3' } });
     assert.equal(prod.name, '데이투');
@@ -30,6 +32,11 @@ test('app.config.js builds distinct production and demo Android configs with ver
     assert.equal(prod.android.package, 'app.daytwo.mobile');
     assert.equal(prod.android.versionCode, 1_002_003);
     assert.ok(prod.plugins.includes(withAndroidReleaseSigning));
+    assert.ok(
+      prod.plugins.some(
+        (p) => Array.isArray(p) && p[0] === '@react-native-google-signin/google-signin' && p[1].iosUrlScheme === 'com.googleusercontent.apps.123-abc',
+      ),
+    );
 
     process.env.EXPO_PUBLIC_APP_VARIANT = 'demo';
     const demo = appConfig({ config: { ...appJson.expo, version: '1.2.3' } });
@@ -38,11 +45,17 @@ test('app.config.js builds distinct production and demo Android configs with ver
     assert.equal(demo.android.package, 'app.daytwo.mobile.demo');
     assert.equal(demo.android.versionCode, 1_002_003);
     assert.ok(demo.plugins.includes(withAndroidReleaseSigning));
+    assert.equal(
+      demo.plugins.some((p) => Array.isArray(p) && p[0] === '@react-native-google-signin/google-signin'),
+      false,
+    );
   } finally {
     if (prevVariant === undefined) delete process.env.EXPO_PUBLIC_APP_VARIANT;
     else process.env.EXPO_PUBLIC_APP_VARIANT = prevVariant;
     if (prevCode === undefined) delete process.env.ANDROID_VERSION_CODE;
     else process.env.ANDROID_VERSION_CODE = prevCode;
+    if (prevGoogle === undefined) delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+    else process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = prevGoogle;
   }
 });
 

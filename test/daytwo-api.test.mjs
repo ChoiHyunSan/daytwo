@@ -1,0 +1,406 @@
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (
+      context.parentURL?.includes('/src/') &&
+      specifier.startsWith('.') &&
+      !specifier.endsWith('.ts') &&
+      !specifier.endsWith('.tsx') &&
+      !specifier.endsWith('.js')
+    ) {
+      return next(`${specifier}.ts`, context);
+    }
+    return next(specifier, context);
+  },
+});
+
+test('DayTwoApiClient sends X-Dev-Key, signs in with Google, refreshes 401 once, and clears session on failure', async (t) => {
+  const memStore = new Map();
+  t.mock.module('@react-native-async-storage/async-storage', {
+    exports: {
+      default: {
+        getItem: async (k) => memStore.get(k) ?? null,
+        setItem: async (k, v) => { memStore.set(k, v); },
+        removeItem: async (k) => { memStore.delete(k); },
+      },
+    },
+  });
+
+  const { DayTwoApiClient } = await import('../src/services/api/daytwoApi.ts');
+
+  let savedSession = null;
+  const tokenStore = {
+    async load() { return savedSession; },
+    async save(s) { savedSession = s; },
+    async clear() { savedSession = null; },
+  };
+
+  const calls = [];
+  let refreshCount = 0;
+  let unauthorizedCount = 0;
+  let failRefresh = false;
+
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    const method = init.method ?? 'GET';
+    const headers = init.headers ?? {};
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
+    calls.push({ url: u, method, headers, body });
+
+    if (u.endsWith('/v1/auth/google')) {
+      assert.equal(headers['X-Dev-Key'], 'dev-key-123');
+      assert.equal(body.idToken, 'google-id-token-xyz');
+      return new Response(JSON.stringify({
+        accessToken: 'acc-1',
+        refreshToken: 'ref-1',
+        user: { id: 'u1', displayName: '기연', email: 'ki@example.com' },
+      }), { status: 200 });
+    }
+
+    if (u.endsWith('/v1/auth/refresh')) {
+      refreshCount += 1;
+      assert.equal(headers['X-Dev-Key'], 'dev-key-123');
+      if (failRefresh) return new Response(JSON.stringify({ code: 'INVALID_REFRESH_TOKEN' }), { status: 401 });
+      return new Response(JSON.stringify({ accessToken: 'acc-2', refreshToken: 'ref-2' }), { status: 200 });
+    }
+
+    if (u.endsWith('/v1/space')) {
+      assert.equal(headers['X-Dev-Key'], 'dev-key-123');
+      if (headers.Authorization === 'Bearer acc-1') {
+        return new Response(JSON.stringify({ code: 'UNAUTHORIZED', message: 'Expired' }), { status: 401 });
+      }
+      if (headers.Authorization === 'Bearer acc-2') {
+        return new Response(JSON.stringify({
+          id: 'sp1', name: '우리', firstDay: '2026-01-01', includeFirstDay: true,
+          symbolColors: [1, 0, 2], version: 1, mySlot: 1, members: [],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ code: 'UNAUTHORIZED' }), { status: 401 });
+    }
+
+    if (u.endsWith('/v1/auth/logout')) {
+      return new Response(null, { status: 204 });
+    }
+
+    return new Response(JSON.stringify({ message: 'Not found' }), { status: 404 });
+  };
+
+  const api = new DayTwoApiClient({
+    baseUrl: 'https://api.example.test',
+    devKey: 'dev-key-123',
+    tokenStore,
+    fetchImpl,
+    onUnauthorized: () => { unauthorizedCount += 1; },
+  });
+
+  const session = await api.loginWithGoogle('google-id-token-xyz');
+  assert.equal(session.user.displayName, '기연');
+  assert.equal(savedSession?.accessToken, 'acc-1');
+
+  // Two concurrent 401 requests coalesce into a single refresh call
+  const [s1, s2] = await Promise.all([api.getSpace(), api.getSpace()]);
+  assert.equal(s1.id, 'sp1');
+  assert.equal(s2.id, 'sp1');
+  assert.equal(refreshCount, 1);
+  assert.equal(savedSession?.accessToken, 'acc-2');
+  assert.equal(savedSession?.refreshToken, 'ref-2');
+
+  // Logout revokes and clears session
+  await api.logout();
+  assert.equal(savedSession, null);
+
+  // When refresh fails, onUnauthorized fires and session clears
+  await api.setSession({ accessToken: 'acc-1', refreshToken: 'ref-bad', user: { id: 'u1', displayName: '', email: null } });
+  failRefresh = true;
+  await assert.rejects(api.getSpace(), /Expired/);
+  assert.equal(unauthorizedCount, 1);
+  assert.equal(savedSession, null);
+});
+
+test('snapshotMapper round-trips outfitSet and merges local prefs onto server snapshot', async () => {
+  const { fromApiOutfitSet, snapshotToJournal, toApiOutfitSet } = await import(
+    '../src/services/repository/snapshotMapper.ts'
+  );
+
+  const outfit = {
+    male: {
+      kit: 'male',
+      studio: {
+        bang: 'male-bang-01',
+        side: 'male-side-02',
+        eye: 'male-eye-03',
+        brow: null,
+        mouth: 'male-mouth-04',
+        top: 'male-top-05',
+        bottom: 'male-bottom-06',
+        accessory: 'male-acc-01',
+      },
+    },
+    background: 'space',
+  };
+  const encoded = toApiOutfitSet(outfit);
+  assert.equal(encoded.male?.brow, '');
+  assert.equal(encoded.background, 'space');
+  const decoded = fromApiOutfitSet(encoded);
+  assert.equal(decoded?.male?.studio.brow, null);
+  assert.equal(decoded?.male?.studio.accessory, 'male-acc-01');
+  assert.equal(decoded?.background, 'space');
+
+  const { journal, versions } = snapshotToJournal(
+    {
+      space: {
+        id: 'sp-1',
+        name: '현산 ❤️ 기연',
+        firstDay: '2026-06-13',
+        includeFirstDay: true,
+        symbolColors: [1, 0, 2],
+        version: 4,
+        mySlot: 1,
+      },
+      members: [
+        { slot: 0, displayName: '현산', bubble: '안녕', outfitSet: {}, profileMediaId: null },
+        { slot: 1, displayName: '기연', bubble: '반가워', outfitSet: encoded, profileMediaId: null },
+      ],
+      memoCategories: ['요리'],
+      memos: [
+        {
+          id: 'm1', title: '레시피', body: '내용', owner: 2, category: '요리', pinned: true, size: 'md',
+          order: 0, background: '#FFFFFF', textColor: '#000000', checklist: false, items: [], images: [],
+          bold: false, underline: false, italic: false, fontSize: 15, version: 2,
+        },
+      ],
+      schedules: [
+        {
+          id: 's1', title: '데이트', date: '2026-12-12', endDate: '2026-12-13', start: '18:00', end: '21:00',
+          allDay: false, note: '메모', location: '신촌', owner: 2, version: 3,
+        },
+      ],
+      daylogs: [
+        {
+          id: 'd1', authorSlot: 1, title: '구제목', date: '2026-12-11', note: '본문', location: '서울',
+          mood: null, mediaIds: ['media-1'], version: 5,
+        },
+      ],
+      comments: {
+        d1: [{ id: 'c1', authorSlot: 0, note: '좋아요!' }],
+      },
+      media: { 'media-1': 'image/jpeg' },
+    },
+    {
+      homeLayout: { showFeed: false },
+      memoHomeOrders: { m1: 3 },
+      memoCollapsed: { m1: true },
+      scheduleReminders: { s1: true },
+    },
+  );
+
+  assert.equal(journal.active, 1);
+  assert.equal(journal.partnerConnected, true);
+  assert.equal(journal.homeLayout.showFeed, false);
+  assert.equal(journal.memos[0].homeOrder, 3);
+  assert.equal(journal.memos[0].collapsed, true);
+  assert.equal(journal.schedules[0].reminder, true);
+  assert.equal(journal.records[0].note, '구제목\n본문');
+  assert.deepEqual(journal.records[0].media, ['media-1']);
+  assert.equal(journal.authors.d1, 1);
+  assert.equal(journal.comments.d1[0].author, 0);
+  assert.equal(versions.spaceVersion, 4);
+  assert.equal(versions.memoVersions.get('m1'), 2);
+});
+
+test('RemoteJournalRepository auto-creates space, syncs diffs + media upload, batches media URLs, and handles invites', async () => {
+  const { DayTwoApiClient } = await import('../src/services/api/daytwoApi.ts');
+  const { RemoteJournalRepository } = await import('../src/services/repository/remoteJournalRepository.ts');
+
+  const prefsStore = new Map();
+  const storage = {
+    getItem: async (k) => prefsStore.get(k) ?? null,
+    setItem: async (k, v) => { prefsStore.set(k, v); },
+  };
+  const localAssets = new Map([['temp-img', Uint8Array.of(1, 2, 3, 4).buffer]]);
+  const mediaAdapter = {
+    readAsset: async (id) => {
+      const buf = localAssets.get(id);
+      if (!buf) throw new Error('missing');
+      return buf;
+    },
+    writeAsset: async (bytes, id) => { localAssets.set(id, bytes); },
+    removeAsset: async (id) => { localAssets.delete(id); },
+  };
+
+  let hasSpace = false;
+  let spaceVersion = 1;
+  let mediaBatchCalls = 0;
+  const routesHit = [];
+
+  const snapshot = () => ({
+    space: {
+      id: 'sp-99', name: '우리', firstDay: '2026-01-01', includeFirstDay: true,
+      symbolColors: [1, 0, 2], version: spaceVersion, mySlot: 1,
+    },
+    members: [{ slot: 1, displayName: '기연', bubble: '', outfitSet: {}, profileMediaId: null }],
+    memoCategories: [],
+    memos: [],
+    schedules: [],
+    daylogs: [],
+    comments: {},
+    media: {},
+  });
+
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    const path = u.replace('https://api.example.test', '');
+    const method = init.method ?? 'GET';
+    const headers = init.headers ?? {};
+    routesHit.push(`${method} ${path}`);
+
+    if (method === 'GET' && path === '/v1/space/snapshot') {
+      if (!hasSpace) return new Response(JSON.stringify({ code: 'NOT_IN_SPACE' }), { status: 404 });
+      if (headers['If-None-Match'] === `W/"sp-99-v${spaceVersion}"`) {
+        return new Response(null, { status: 304 });
+      }
+      return new Response(JSON.stringify(snapshot()), {
+        status: 200,
+        headers: { ETag: `W/"sp-99-v${spaceVersion}"` },
+      });
+    }
+    if (method === 'POST' && path === '/v1/space') {
+      hasSpace = true;
+      return new Response(JSON.stringify(snapshot().space), { status: 201 });
+    }
+    if (method === 'PATCH' && path === '/v1/space') {
+      spaceVersion += 1;
+      return new Response(JSON.stringify({ ...snapshot().space, version: spaceVersion }), { status: 200 });
+    }
+    if (method === 'PATCH' && path === '/v1/space/member/me') {
+      return new Response(JSON.stringify({ slot: 1, displayName: '기연', bubble: '안녕', outfitSet: {}, profileMediaId: null }), { status: 200 });
+    }
+    if (method === 'POST' && path === '/v1/spaces/sp-99/memo-categories') {
+      return new Response(JSON.stringify({ id: 'cat-1', name: '요리' }), { status: 201 });
+    }
+    if (method === 'POST' && path === '/v1/spaces/sp-99/memos') {
+      const body = JSON.parse(init.body);
+      return new Response(JSON.stringify({ ...body, id: 'srv-memo-1', version: 1 }), { status: 201 });
+    }
+    if (method === 'POST' && path === '/v1/spaces/sp-99/schedules') {
+      const body = JSON.parse(init.body);
+      return new Response(JSON.stringify({ ...body, id: 'srv-sched-1', version: 1 }), { status: 201 });
+    }
+    if (method === 'POST' && path === '/v1/spaces/sp-99/media/upload-url') {
+      return new Response(JSON.stringify({
+        mediaId: 'srv-media-1', uploadUrl: '/v1/spaces/sp-99/media/srv-media-1/upload', expiresIn: 300,
+      }), { status: 201 });
+    }
+    if (method === 'PUT' && path === '/v1/spaces/sp-99/media/srv-media-1/upload') {
+      assert.equal(headers['X-Dev-Key'], 'dk');
+      assert.equal(headers.Authorization, 'Bearer tok');
+      return new Response(null, { status: 204 });
+    }
+    if (method === 'POST' && path === '/v1/spaces/sp-99/media/srv-media-1/complete') {
+      return new Response(JSON.stringify({ mediaId: 'srv-media-1', status: 'ready' }), { status: 200 });
+    }
+    if (method === 'POST' && path === '/v1/spaces/sp-99/daylogs') {
+      const body = JSON.parse(init.body);
+      assert.deepEqual(body.mediaIds, ['srv-media-1']);
+      return new Response(JSON.stringify({ ...body, id: 'srv-log-1', authorSlot: 1, version: 1 }), { status: 201 });
+    }
+    if (method === 'POST' && path === '/v1/spaces/sp-99/daylogs/srv-log-1/comments') {
+      const body = JSON.parse(init.body);
+      return new Response(JSON.stringify({ id: 'srv-c-1', authorSlot: 1, note: body.note }), { status: 201 });
+    }
+    if (method === 'POST' && path === '/v1/spaces/sp-99/media/urls') {
+      mediaBatchCalls += 1;
+      const { mediaIds } = JSON.parse(init.body);
+      const urls = Object.fromEntries(mediaIds.map((id) => [id, { url: `/v1/spaces/sp-99/media/${id}/file`, expiresIn: 900 }]));
+      return new Response(JSON.stringify({ urls }), { status: 200 });
+    }
+    if (method === 'POST' && path === '/v1/invites') {
+      return new Response(JSON.stringify({ code: 'ABCD1234', expiresAt: '2026-12-13T00:00:00Z' }), { status: 201 });
+    }
+    if (method === 'POST' && path === '/v1/invites/accept') {
+      spaceVersion += 1;
+      return new Response(JSON.stringify(snapshot().space), { status: 200 });
+    }
+    throw new Error(`Unhandled ${method} ${path}`);
+  };
+
+  const api = new DayTwoApiClient({
+    baseUrl: 'https://api.example.test',
+    devKey: 'dk',
+    tokenStore: {
+      load: async () => ({ accessToken: 'tok', refreshToken: 'ref', user: { id: 'u1', displayName: '기연', email: null } }),
+      save: async () => {},
+      clear: async () => {},
+    },
+    fetchImpl,
+  });
+
+  const repo = new RemoteJournalRepository({ api, mediaAdapter, storage });
+
+  // Auto-creates space on initial 404, then uses ETag 304 on second load
+  const initial = await repo.load();
+  assert.equal(initial.name, '우리');
+  assert.equal(initial.partnerConnected, false);
+  const cached = await repo.load();
+  assert.equal(cached.name, '우리');
+  assert.ok(routesHit.includes('POST /v1/space'));
+
+  // Save diffs across space, member, category, memo, schedule, media+daylog, comment
+  const saved = await repo.save({
+    ...initial,
+    name: '현산 ❤️ 기연',
+    bubbles: ['', '안녕'],
+    memoCategories: ['요리'],
+    memos: [
+      {
+        id: 'local-memo', title: '장보기', body: '', owner: 2, category: '요리', pinned: true, collapsed: false,
+        size: 'md', order: 0, homeOrder: 0, background: '#FFFFFF', textColor: '#000000',
+        checklist: false, items: [], images: [], fontSize: 15,
+      },
+    ],
+    schedules: [
+      {
+        id: 'local-sched', title: '데이트', date: '2026-12-12', endDate: '2026-12-12',
+        start: '18:00', end: '20:00', allDay: false, note: '', location: '', reminder: true, owner: 2,
+      },
+    ],
+    records: [
+      { id: 'local-log', version: 1, date: '2026-12-12', note: '첫 기록', location: '서울', media: ['temp-img'] },
+    ],
+    authors: { 'local-log': 1 },
+    comments: { 'local-log': [{ id: 'local-c', author: 1, note: '첫 댓글' }] },
+    media: { 'temp-img': 'image/jpeg' },
+  });
+
+  // Reconciled server IDs replace temporary local IDs
+  assert.equal(saved.memos[0].id, 'srv-memo-1');
+  assert.equal(saved.schedules[0].id, 'srv-sched-1');
+  assert.equal(saved.records[0].id, 'srv-log-1');
+  assert.deepEqual(saved.records[0].media, ['srv-media-1']);
+  assert.equal(saved.comments['srv-log-1'][0].id, 'srv-c-1');
+  assert.ok(localAssets.has('srv-media-1'));
+  assert.equal(localAssets.has('temp-img'), false);
+
+  // Batch media URL resolution coalesces concurrent calls into 1 HTTP request
+  const [srcA, srcB] = await Promise.all([
+    repo.resolveMediaSource('srv-media-1'),
+    repo.resolveMediaSource('srv-media-2'),
+  ]);
+  assert.equal(mediaBatchCalls, 1);
+  assert.equal(srcA?.uri, 'https://api.example.test/v1/spaces/sp-99/media/srv-media-1/file');
+  assert.equal(srcA?.headers['X-Dev-Key'], 'dk');
+  assert.equal(srcB?.headers.Authorization, 'Bearer tok');
+
+  // Cached hit avoids another network call
+  await repo.resolveMediaSource('srv-media-1');
+  assert.equal(mediaBatchCalls, 1);
+
+  // Invite create & accept
+  const inv = await repo.createInvite();
+  assert.equal(inv.code, 'ABCD1234');
+  const joined = await repo.acceptInvite('ABCD1234');
+  assert.equal(joined.name, '우리');
+});

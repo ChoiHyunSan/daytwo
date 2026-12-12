@@ -5,6 +5,8 @@ import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StatusBa
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { isRemoteEnabled } from './src/config/appVariant';
+import { AuthScreen } from './src/features/auth/AuthScreen';
 import { CalendarSettingsPopover, CoupleCalendar } from './src/features/couple-journal/calendar/CoupleCalendar';
 import { CouplePair } from './src/features/couple-journal/home/CouplePair';
 import { HomeProfilePopover, HomeScreen, HomeSettingsPopover } from './src/features/couple-journal/home/HomeScreen';
@@ -17,7 +19,12 @@ import {
 } from './src/features/couple-journal/coupleJournal';
 import { useCoupleJournal } from './src/features/couple-journal/useCoupleJournal';
 import { useJournalActions } from './src/features/couple-journal/useJournalActions';
+import { daytwoApi, type AuthSession } from './src/services/api/daytwoApi';
+import { signOutGoogle } from './src/services/auth/googleAuth';
+import { setRemoteMediaResolver } from './src/services/media/remoteMediaResolver';
 import { scheduleReminders } from './src/services/reminders/reminders';
+import { defaultJournalRepository } from './src/services/repository/localJournalRepository';
+import { remoteJournalRepository } from './src/services/repository/remoteJournalRepository';
 import { daysBetween, localDate, upcoming, type DaylogEntry } from './src/shared/domain/model';
 import { hapticLight } from './src/shared/ui/haptics';
 import { Button, colors, IconButton, Notice, touchTarget, ui, useLayout } from './src/shared/ui/ui';
@@ -35,7 +42,35 @@ function AppContent() {
   const { columns, height, width } = useLayout();
   const insets = useSafeAreaInsets();
   const lowLandscape = columns && height < 500;
-  const { data, loading, refreshing, failed, load, refresh, update } = useCoupleJournal();
+  const [authReady, setAuthReady] = useState(!isRemoteEnabled);
+  const [session, setSession] = useState<AuthSession | null>(null);
+
+  useEffect(() => {
+    if (!isRemoteEnabled) return;
+    let alive = true;
+    daytwoApi.setUnauthorizedHandler(() => {
+      remoteJournalRepository.reset();
+      setSession(null);
+    });
+    setRemoteMediaResolver((mediaId) => remoteJournalRepository.resolveMediaSource(mediaId));
+    void daytwoApi
+      .getSession()
+      .then((stored) => {
+        if (alive) setSession(stored);
+      })
+      .finally(() => {
+        if (alive) setAuthReady(true);
+      });
+    return () => {
+      alive = false;
+      daytwoApi.setUnauthorizedHandler(undefined);
+      setRemoteMediaResolver(null);
+    };
+  }, []);
+
+  const repository = isRemoteEnabled ? remoteJournalRepository : defaultJournalRepository;
+  const journalEnabled = !isRemoteEnabled || Boolean(session);
+  const { data, loading, refreshing, failed, load, refresh, replace, update } = useCoupleJournal(repository, journalEnabled);
   const [today, setToday] = useState(localDate);
   const [tab, setTab] = useState<Tab>('home');
   const [panel, setPanel] = useState<Panel>();
@@ -195,6 +230,43 @@ function AppContent() {
     setRandomOrder(order);
   }, [records]);
 
+  const handleLogout = useCallback(() => {
+    setProfileMenu(false);
+    void daytwoApi
+      .logout()
+      .catch(() => {})
+      .finally(() => {
+        void signOutGoogle();
+        remoteJournalRepository.reset();
+        setSession(null);
+        setTab('home');
+      });
+  }, []);
+
+  const handleCreateInvite = useCallback(() => remoteJournalRepository.createInvite(), []);
+  const handleAcceptInvite = useCallback(
+    async (code: string) => {
+      const joined = await remoteJournalRepository.acceptInvite(code);
+      replace(joined);
+    },
+    [replace],
+  );
+
+  if (!authReady) {
+    return <ActivityIndicator color={colors.primary} style={styles.loading} />;
+  }
+
+  if (isRemoteEnabled && !session) {
+    return (
+      <AuthScreen
+        onSignedIn={(nextSession) => {
+          remoteJournalRepository.reset();
+          setSession(nextSession);
+        }}
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={[styles.safe, tab === 'home' && styles.homeSafe]}>
       <StatusBar barStyle="dark-content" />
@@ -336,12 +408,17 @@ function AppContent() {
                 setProfileMenu(false);
                 setPanel('help');
               }}
-              onSwitchProfile={() => {
-                setProfileMenu(false);
-                void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 })).catch(() =>
-                  setProblem('프로필을 전환할 수 없어요.'),
-                );
-              }}
+              onSwitchProfile={
+                isRemoteEnabled
+                  ? undefined
+                  : () => {
+                      setProfileMenu(false);
+                      void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 })).catch(() =>
+                        setProblem('프로필을 전환할 수 없어요.'),
+                      );
+                    }
+              }
+              onLogout={isRemoteEnabled ? handleLogout : undefined}
             />
           )}
 
@@ -357,12 +434,16 @@ function AppContent() {
                 setCalendarMenu(false);
                 setPanel('colors');
               }}
-              onSwitchProfile={() => {
-                setCalendarMenu(false);
-                void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 })).catch(() =>
-                  setProblem('프로필을 전환할 수 없어요.'),
-                );
-              }}
+              onSwitchProfile={
+                isRemoteEnabled
+                  ? undefined
+                  : () => {
+                      setCalendarMenu(false);
+                      void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 })).catch(() =>
+                        setProblem('프로필을 전환할 수 없어요.'),
+                      );
+                    }
+              }
             />
           )}
 
@@ -554,6 +635,8 @@ function AppContent() {
         onDeleteComment={actions.deleteComment}
         onSavePhoto={actions.savePhoto}
         onErasePhoto={actions.erasePhoto}
+        onCreateInvite={isRemoteEnabled ? handleCreateInvite : undefined}
+        onAcceptInvite={isRemoteEnabled ? handleAcceptInvite : undefined}
         refreshing={refreshing}
         onRefresh={handleRefresh}
       />

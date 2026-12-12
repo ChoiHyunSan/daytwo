@@ -6,7 +6,8 @@ import { useMemo, useRef, useState, type RefObject } from 'react';
 import { PanResponder, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 import { isDemo } from '../../../config/appVariant';
-import { localSource, releaseSource } from '../../../services/media/media';
+import { localSource, releaseSource, remoteSource } from '../../../services/media/media';
+import { resolveRemoteMedia } from '../../../services/media/remoteMediaResolver';
 import { weekdayOf } from '../../../shared/domain/holidays';
 import { dateLabel, type DaylogEntry } from '../../../shared/domain/model';
 import { colors, fonts, IconButton, touchTarget, ui, useLayout } from '../../../shared/ui/ui';
@@ -166,7 +167,33 @@ export function DaylogFeedCard({
       if (sample) {
         const asset = await Asset.fromModule(sample).downloadAsync();
         uri = asset.localUri ?? asset.uri;
-      } else uri = await localSource(id, type);
+      } else {
+        try {
+          uri = await localSource(id, type);
+        } catch {
+          const resolved = await resolveRemoteMedia(id);
+          if (!resolved) throw new Error('missing');
+          const fetched = await remoteSource(resolved);
+          uri = fetched.uri;
+          if (Platform.OS !== 'web') {
+            const response = await fetch(resolved.uri, { headers: resolved.headers });
+            if (!response.ok) throw new Error('download failed');
+            const bytes = new Uint8Array(await response.arrayBuffer());
+            const extension = (type.split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '');
+            const filename = `데이로그-${entry.date}-${position + 1}.${extension}`;
+            const directory = await Directory.pickDirectoryAsync();
+            const destination = directory.createFile(filename, type);
+            try {
+              destination.write(bytes);
+            } catch (err) {
+              try { destination.delete(); } catch { /* Keep the original write error. */ }
+              throw err;
+            }
+            onFeedback('파일을 저장했어요.');
+            return;
+          }
+        }
+      }
       const extension = (type.split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '');
       const filename = `데이로그-${entry.date}-${position + 1}.${extension}`;
       if (Platform.OS === 'web') {

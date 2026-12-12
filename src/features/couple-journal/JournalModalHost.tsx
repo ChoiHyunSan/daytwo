@@ -56,6 +56,8 @@ export function JournalModalHost({
   onDeleteComment,
   onSavePhoto,
   onErasePhoto,
+  onCreateInvite,
+  onAcceptInvite,
   refreshing = false,
   onRefresh,
 }: {
@@ -90,6 +92,8 @@ export function JournalModalHost({
   onDeleteComment: (entryId: string, id: string) => Promise<void>;
   onSavePhoto: (entry: DaylogEntry, files: Record<string, string>) => Promise<void>;
   onErasePhoto: (entry: DaylogEntry) => Promise<void>;
+  onCreateInvite?: () => Promise<{ code: string; expiresAt: string }>;
+  onAcceptInvite?: (code: string) => Promise<void>;
   refreshing?: boolean;
   onRefresh?: () => void;
 }) {
@@ -123,6 +127,8 @@ export function JournalModalHost({
           coupleName={data.name}
           close={() => setPanel(undefined)}
           onMarkConnected={() => update((old) => ({ ...old, partnerConnected: true }))}
+          onCreateInvite={onCreateInvite}
+          onAcceptInvite={onAcceptInvite}
         />
       )}
 

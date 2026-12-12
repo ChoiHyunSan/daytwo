@@ -186,6 +186,9 @@ jobs:
           DAYTWO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           DAYTWO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           DAYTWO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ matrix.variant == 'production' && secrets.EXPO_PUBLIC_API_BASE_URL || '' }}
+          EXPO_PUBLIC_DEV_API_KEY: ${{ matrix.variant == 'production' && secrets.EXPO_PUBLIC_DEV_API_KEY || '' }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ matrix.variant == 'production' && secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '' }}
         run: |
           bash scripts/build-android-apk.sh "${{ matrix.variant }}"
           ccache -s || true

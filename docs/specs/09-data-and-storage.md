@@ -51,8 +51,15 @@
 
 ## 3. 저장소 경계 · 낙관적 상태 갱신 (`DATA-03`)
 
-- **인터페이스 (`JournalRepository`)**: `readonly mode: 'local' | 'remote'`, `load(): Promise<CoupleJournal>`, `save(journal: CoupleJournal): Promise<void>`.
-- **1단계 구현 (`LocalJournalRepository`)**: `AsyncStorage`에 JSON 직렬화 저장(`daytwo.journal.v1` / 데모 `daytwo.demo.v1`). 데모 첫 실행 시 `seedCoupleJournal()` 자동 시드(데이로그 5건, 댓글 3건, 샘플 사진 6종, 메모 6건, 카테고리 `요리`, 일정 5건, 파트너 커스텀 코디).
+- **인터페이스 (`JournalRepository`)**: `readonly mode: 'local' | 'remote'`, `load(): Promise<CoupleJournal>`, `save(journal: CoupleJournal): Promise<CoupleJournal | void>`.
+- **데모/오프라인 구현 (`LocalJournalRepository`)**: `EXPO_PUBLIC_APP_VARIANT=demo` 또는 `EXPO_PUBLIC_API_BASE_URL` 미설정 시 `AsyncStorage`(`daytwo.demo.v1` / `daytwo.journal.v1`)로 동작.
+- **실제 서비스 구현 (`RemoteJournalRepository`)**: `!isDemo && EXPO_PUBLIC_API_BASE_URL`일 때 자동 활성화.
+  - 인증: Google OIDC(`@react-native-google-signin/google-signin` 네이티브 / GIS 웹) → `POST /v1/auth/google`, 토큰은 네이티브 `expo-secure-store`(웹 `AsyncStorage`)에 저장, `401` 발생 시 단일 비행(single-flight) `POST /v1/auth/refresh` 회전 후 재시도.
+  - 공통 헤더: `EXPO_PUBLIC_DEV_API_KEY`가 있으면 모든 `/v1/*` 요청에 `X-Dev-Key` 자동 첨부.
+  - 조회/동기화: `GET /v1/space/snapshot`(`ETag`/`304` 지원, `404` 시 `POST /v1/space` 자동 생성), 저장 시 이전 스냅샷과 차분 비교해 변경된 도메인만 REST 호출하며 서버가 발급한 UUID·`version`으로 낙관적 상태를 즉시 재조정한다.
+  - 기기 전용 설정(`homeOrder`, `collapsed`, `homeLayout`, `searchHistory`, 알림 스위치)은 `AsyncStorage`(`daytwo.remote.prefs.v1`)에 분리 보관해 스냅샷과 병합한다.
+  - 미디어: 신규 첨부 시 3단계(`upload-url` → `PUT` → `complete`) 업로드 후 서버 `mediaId`로 치환, 원격 조회 시 35ms 마이크로 배치(`POST /media/urls`, 50개 단위) + TTL 캐시로 서명/인증 소스를 제공한다.
+  - 파트너 초대: `POST /v1/invites`(24시간 코드 발급) 및 `POST /v1/invites/accept`(코드 수락 후 공간 재조회).
 - **낙관적 업데이트 (`useCoupleJournal.update`)**: 상태 변환 결과를 React 상태에 즉시 반영한 뒤 비동기 `save()` 호출 → 편집 직후 프레임 드랍·빈 화면 방지.
 - **플랫폼 어댑터 분리**: 미디어(`src/services/media/media.ts` ↔ `media.native.ts`), 알림(`src/services/reminders/reminders.ts` ↔ `reminders.native.ts`).
 
@@ -78,3 +85,4 @@
 | --- | --- | --- |
 | `2026-12-11` | `DATA-01` ~ `DATA-04` | v5 스키마, 레거시 정규화, 낙관적 업데이트, 2단계 API 매핑 기준 초안 작성 |
 | `2026-12-12` | `DATA-01`, `DATA-02` | `DaylogEntry`에서 미사용 `title`·`mood` 제거 및 레거시 `title` → `note` 정규화 마이그레이션 추가 |
+| `2026-12-12` | `DATA-03`, `DATA-04` | 실제 서비스 모드(`!isDemo && EXPO_PUBLIC_API_BASE_URL`)에 `DayTwoApiClient` + `RemoteJournalRepository` + `SecureStore` + Google OIDC + 3단계 미디어 동기화 + 초대 API 연동 |

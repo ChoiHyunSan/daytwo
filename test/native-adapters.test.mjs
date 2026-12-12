@@ -172,3 +172,97 @@ test('native reminders honor permissions, reconcile the local schedule, and reco
   await native.scheduleReminders(empty);
   assert.deepEqual([...stored.keys()], ['unrelated']);
 });
+
+test('native SecureStore tokenStore persists, validates, and clears auth sessions', async (t) => {
+  const vault = new Map();
+  t.mock.module('expo-secure-store', {
+    exports: {
+      getItemAsync: async (key) => vault.get(key) ?? null,
+      setItemAsync: async (key, value) => { vault.set(key, value); },
+      deleteItemAsync: async (key) => { vault.delete(key); },
+    },
+  });
+
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === './types' && context.parentURL?.endsWith('/src/services/auth/tokenStore.native.ts')) {
+        return next('./types.ts', context);
+      }
+      return next(specifier, context);
+    },
+  });
+  t.after(() => hook.deregister());
+
+  const { tokenStore } = await import('../src/services/auth/tokenStore.native.ts');
+  assert.equal(await tokenStore.load(), null);
+  const session = {
+    accessToken: 'acc',
+    refreshToken: 'ref',
+    user: { id: 'u1', displayName: '기연', email: 'ki@example.com' },
+  };
+  await tokenStore.save(session);
+  assert.deepEqual(await tokenStore.load(), session);
+  vault.set('daytwo.auth.session.v1', '{broken json');
+  assert.equal(await tokenStore.load(), null);
+  await tokenStore.clear();
+  assert.equal(vault.size, 0);
+});
+
+test('native Google Sign-In adapter configures webClientId, returns idToken, and handles cancellation', async (t) => {
+  let configured = null;
+  let mode = 'success';
+  let signedOut = 0;
+
+  t.mock.module('@react-native-google-signin/google-signin', {
+    exports: {
+      statusCodes: { SIGN_IN_CANCELLED: 'CANCELLED' },
+      isErrorWithCode: (err) => Boolean(err && typeof err === 'object' && 'code' in err),
+      GoogleSignin: {
+        configure: (opts) => { configured = opts; },
+        hasPlayServices: async () => true,
+        signIn: async () => {
+          if (mode === 'cancelled-result') return { type: 'cancelled', data: null };
+          if (mode === 'cancelled-error') throw Object.assign(new Error('cancel'), { code: 'CANCELLED' });
+          if (mode === 'no-token') return { type: 'success', data: {} };
+          if (mode === 'boom') throw new Error('network');
+          return { type: 'success', data: { idToken: 'tok-google-1' } };
+        },
+        signOut: async () => {
+          signedOut += 1;
+          if (mode === 'signout-err') throw new Error('not signed in');
+        },
+      },
+    },
+  });
+
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === '../../config/appVariant' && context.parentURL?.endsWith('/src/services/auth/googleAuth.native.ts')) {
+        return next('../../config/appVariant.ts', context);
+      }
+      return next(specifier, context);
+    },
+  });
+  t.after(() => hook.deregister());
+
+  const auth = await import('../src/services/auth/googleAuth.native.ts');
+  await assert.rejects(auth.signInWithGoogleIdToken(''), /EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID/);
+  const result = await auth.signInWithGoogleIdToken('client-123.apps.googleusercontent.com');
+  assert.deepEqual(result, { idToken: 'tok-google-1' });
+  assert.deepEqual(configured, { webClientId: 'client-123.apps.googleusercontent.com' });
+
+  mode = 'cancelled-result';
+  await assert.rejects(auth.signInWithGoogleIdToken('client-123.apps.googleusercontent.com'), auth.GoogleSignInCancelledError);
+  mode = 'cancelled-error';
+  await assert.rejects(auth.signInWithGoogleIdToken('client-123.apps.googleusercontent.com'), auth.GoogleSignInCancelledError);
+  mode = 'no-token';
+  await assert.rejects(auth.signInWithGoogleIdToken('client-123.apps.googleusercontent.com'), /ID 토큰/);
+  mode = 'boom';
+  await assert.rejects(auth.signInWithGoogleIdToken('client-123.apps.googleusercontent.com'), /network/);
+
+  mode = 'success';
+  await auth.signOutGoogle();
+  mode = 'signout-err';
+  await auth.signOutGoogle();
+  assert.equal(signedOut, 2);
+});

@@ -6,7 +6,8 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { isDemo } from '../../../config/appVariant';
-import { localSource, releaseSource } from '../../../services/media/media';
+import { localSource, releaseSource, remoteSource } from '../../../services/media/media';
+import { resolveRemoteMedia } from '../../../services/media/remoteMediaResolver';
 import { colors, ui } from '../../../shared/ui/ui';
 import { coupleDemoMedia } from '../coupleDemoMedia';
 
@@ -29,7 +30,7 @@ export const PhotoMedia = memo(function PhotoMedia({
   frame3x4?: boolean;
   fill?: boolean;
 }) {
-  const [source, setSource] = useState<{ id: string; uri: string }>();
+  const [source, setSource] = useState<{ id: string; uri: string; headers?: Record<string, string> }>();
   const [failed, setFailed] = useState(false);
   const video = mime?.startsWith('video/');
   const sample = isDemo && id ? coupleDemoMedia[id] : undefined;
@@ -38,12 +39,23 @@ export const PhotoMedia = memo(function PhotoMedia({
     if (!id || !mime || sample || (video && !view)) return;
     let alive = true;
     let opened: string | undefined;
-    void localSource(id, mime)
-      .then((uri) => {
-        if (!alive) releaseSource(uri);
+    const loadAsset = async () => {
+      try {
+        const uri = await localSource(id, mime);
+        return { uri, headers: undefined };
+      } catch {
+        const resolved = await resolveRemoteMedia(id);
+        if (!resolved) throw new Error('missing');
+        const ready = await remoteSource(resolved);
+        return { uri: ready.uri, headers: Object.keys(ready.headers).length ? ready.headers : undefined };
+      }
+    };
+    void loadAsset()
+      .then((next) => {
+        if (!alive) releaseSource(next.uri);
         else {
-          opened = uri;
-          setSource({ id, uri });
+          opened = next.uri;
+          setSource({ id, uri: next.uri, headers: next.headers });
         }
       })
       .catch(() => {
@@ -54,14 +66,15 @@ export const PhotoMedia = memo(function PhotoMedia({
       if (opened) releaseSource(opened);
     };
   }, [id, mime, sample, video, view]);
-  const uri = source?.id === id ? source?.uri : undefined;
+  const activeSource = source?.id === id ? source : undefined;
+  const uri = activeSource?.uri;
   return (
     <View style={[styles.media, portrait && styles.mediaPortrait, frame3x4 && styles.mediaFrame3x4]}>
       {(uri || sample) && !failed && (uri && video && view ? (
         <Movie uri={uri} />
       ) : (
         <Image
-          source={sample ?? { uri }}
+          source={sample ?? { uri, ...(activeSource?.headers ? { headers: activeSource.headers } : {}) }}
           accessibilityLabel="기록 사진"
           resizeMode={(view && !fill) || frame3x4 ? 'contain' : 'cover'}
           fadeDuration={0}

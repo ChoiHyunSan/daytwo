@@ -1,0 +1,480 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { CoupleJournal, MemoNote, Schedule } from '../../features/couple-journal/coupleJournal';
+import type { DaylogEntry } from '../../shared/domain/model';
+import {
+  ApiError,
+  daytwoApi,
+  type ApiInvite,
+  type ApiMemoInput,
+  type ApiScheduleInput,
+  type DayTwoApiClient,
+} from '../api/daytwoApi';
+import { readAsset, removeAsset, writeAsset } from '../media/media';
+import type { RemoteMediaSource } from '../media/remoteMediaResolver';
+import type { JournalRepository } from './journalRepository';
+import {
+  extractLocalPrefs,
+  snapshotToJournal,
+  toApiOutfitSet,
+  type LocalDevicePrefs,
+  type SyncVersions,
+} from './snapshotMapper';
+
+const PREFS_KEY = 'daytwo.remote.prefs.v1';
+
+type MediaAdapter = {
+  readAsset: typeof readAsset;
+  writeAsset: typeof writeAsset;
+  removeAsset: typeof removeAsset;
+};
+
+type PrefsStorage = {
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
+};
+
+function memoToApiInput(memo: MemoNote): ApiMemoInput {
+  return {
+    title: memo.title,
+    body: memo.body,
+    owner: memo.owner,
+    category: memo.category ?? null,
+    pinned: memo.pinned,
+    size: memo.size,
+    order: memo.order,
+    background: memo.background,
+    textColor: memo.textColor ?? '#000000',
+    checklist: memo.checklist,
+    items: memo.items,
+    images: memo.images,
+    bold: Boolean(memo.bold),
+    underline: Boolean(memo.underline),
+    italic: Boolean(memo.italic),
+    fontSize: memo.fontSize ?? 15,
+  };
+}
+
+function scheduleToApiInput(item: Schedule): ApiScheduleInput {
+  return {
+    title: item.title,
+    date: item.date,
+    endDate: item.endDate || item.date,
+    start: item.start,
+    end: item.end,
+    allDay: item.allDay,
+    note: item.note,
+    location: item.location ?? '',
+    owner: item.owner,
+  };
+}
+
+function memoSyncEqual(a: MemoNote, b: MemoNote): boolean {
+  return JSON.stringify(memoToApiInput(a)) === JSON.stringify(memoToApiInput(b));
+}
+
+function scheduleSyncEqual(a: Schedule, b: Schedule): boolean {
+  return JSON.stringify(scheduleToApiInput(a)) === JSON.stringify(scheduleToApiInput(b));
+}
+
+function daylogSyncEqual(a: DaylogEntry, b: DaylogEntry): boolean {
+  return a.date === b.date && a.note === b.note && a.location === b.location && a.media.join() === b.media.join();
+}
+
+export class RemoteJournalRepository implements JournalRepository {
+  readonly mode = 'remote' as const;
+
+  private readonly api: DayTwoApiClient;
+  private readonly mediaAdapter: MediaAdapter;
+  private readonly storage: PrefsStorage;
+  private lastEtag?: string;
+  private lastJournal?: CoupleJournal;
+  private versions?: SyncVersions;
+  private urlCache = new Map<string, { url: string; expiresAt: number }>();
+  private pendingUrlBatch = new Map<string, Array<{ resolve: (v: RemoteMediaSource | null) => void; reject: (e: unknown) => void }>>();
+  private batchTimer?: ReturnType<typeof setTimeout>;
+
+  constructor(options: { api?: DayTwoApiClient; mediaAdapter?: MediaAdapter; storage?: PrefsStorage } = {}) {
+    this.api = options.api ?? daytwoApi;
+    this.mediaAdapter = options.mediaAdapter ?? { readAsset, writeAsset, removeAsset };
+    this.storage = options.storage ?? AsyncStorage;
+  }
+
+  reset() {
+    this.lastEtag = undefined;
+    this.lastJournal = undefined;
+    this.versions = undefined;
+    this.urlCache.clear();
+    if (this.batchTimer) clearTimeout(this.batchTimer);
+    this.batchTimer = undefined;
+    this.pendingUrlBatch.clear();
+  }
+
+  private async loadPrefs(): Promise<Partial<LocalDevicePrefs>> {
+    try {
+      const raw = await this.storage.getItem(PREFS_KEY);
+      return raw ? (JSON.parse(raw) as Partial<LocalDevicePrefs>) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private async savePrefs(prefs: LocalDevicePrefs): Promise<void> {
+    await this.storage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  }
+
+  async load(): Promise<CoupleJournal> {
+    const prefs = await this.loadPrefs();
+    let result: Awaited<ReturnType<DayTwoApiClient['getSnapshot']>>;
+    try {
+      result = await this.api.getSnapshot(this.lastEtag);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 404 || err.code === 'NOT_IN_SPACE' || err.code === 'SPACE_NOT_FOUND')) {
+        const session = await this.api.getSession();
+        await this.api.createSpace({ displayName: session?.user.displayName || '' });
+        this.lastEtag = undefined;
+        result = await this.api.getSnapshot();
+      } else {
+        throw err;
+      }
+    }
+
+    if (result.notModified && this.lastJournal) {
+      return this.lastJournal;
+    }
+    if (result.notModified) {
+      this.lastEtag = undefined;
+      result = await this.api.getSnapshot();
+      if (result.notModified) throw new Error('공간 데이터를 불러올 수 없어요.');
+    }
+
+    const mapped = snapshotToJournal(result.data, prefs);
+    this.lastEtag = result.etag;
+    this.lastJournal = mapped.journal;
+    this.versions = mapped.versions;
+    return mapped.journal;
+  }
+
+  private async uploadLocalMedia(spaceId: string, localId: string, mime: string): Promise<string> {
+    const bytes = await this.mediaAdapter.readAsset(localId, mime);
+    const { mediaId, uploadUrl } = await this.api.requestMediaUploadUrl(spaceId, mime, bytes.byteLength);
+    await this.api.uploadMediaBinary(uploadUrl, bytes, mime);
+    await this.api.completeMediaUpload(spaceId, mediaId);
+    if (mediaId !== localId) {
+      await this.mediaAdapter.writeAsset(bytes, mediaId, mime);
+      await this.mediaAdapter.removeAsset(localId, mime).catch(() => {});
+    }
+    return mediaId;
+  }
+
+  async save(nextInput: CoupleJournal): Promise<CoupleJournal> {
+    if (!this.lastJournal || !this.versions) {
+      await this.load();
+    }
+    const prev = this.lastJournal!;
+    const versions = this.versions!;
+    const spaceId = versions.spaceId;
+    let next: CoupleJournal = {
+      ...nextInput,
+      memos: [...nextInput.memos],
+      schedules: [...nextInput.schedules],
+      records: [...nextInput.records],
+      authors: { ...nextInput.authors },
+      comments: { ...nextInput.comments },
+      media: { ...nextInput.media },
+    };
+
+    let remoteMutated = false;
+
+    try {
+      // 1. Space metadata (D-day, couple name, symbol colors)
+      const spaceChanged =
+        prev.name !== next.name ||
+        prev.firstDay !== next.firstDay ||
+        prev.includeFirstDay !== next.includeFirstDay ||
+        prev.symbolColors.join() !== next.symbolColors.join();
+      if (spaceChanged) {
+        // Server bumps spaces.version on every memo/schedule/daylog/media write, so sync version if dirty
+        if (!this.lastEtag) {
+          const latestSpace = await this.api.getSpace();
+          versions.spaceVersion = latestSpace.version;
+        }
+        const updated = await this.api.patchSpace({
+          version: versions.spaceVersion,
+          name: next.name,
+          firstDay: next.firstDay,
+          includeFirstDay: next.includeFirstDay,
+          symbolColors: next.symbolColors,
+        });
+        versions.spaceVersion = updated.version;
+        remoteMutated = true;
+      }
+
+      // 2. My member profile (displayName, bubble, outfitSet)
+      const active = prev.active;
+      const myOutfitChanged =
+        JSON.stringify(toApiOutfitSet(prev.outfitSets[active])) !==
+        JSON.stringify(toApiOutfitSet(next.outfitSets[active]));
+      const memberChanged =
+        prev.names[active] !== next.names[active] ||
+        prev.bubbles[active] !== next.bubbles[active] ||
+        myOutfitChanged;
+      if (memberChanged) {
+        await this.api.patchMyMember({
+          displayName: next.names[active],
+          bubble: next.bubbles[active],
+          ...(myOutfitChanged ? { outfitSet: toApiOutfitSet(next.outfitSets[active]) } : {}),
+        });
+        remoteMutated = true;
+      }
+
+      // 3. Memo categories
+      const prevCats = new Set(prev.memoCategories);
+      const nextCats = new Set(next.memoCategories);
+      for (const name of next.memoCategories) {
+        if (!prevCats.has(name)) {
+          await this.api.createMemoCategory(spaceId, name);
+          remoteMutated = true;
+        }
+      }
+      for (const name of prev.memoCategories) {
+        if (!nextCats.has(name)) {
+          await this.api.deleteMemoCategory(spaceId, name);
+          remoteMutated = true;
+        }
+      }
+
+      // 4. Upload any newly added local media before saving memos / daylogs
+      const mediaIdMap = new Map<string, string>();
+      const newMediaIds = Object.keys(next.media).filter((id) => !(id in prev.media));
+      for (const localId of newMediaIds) {
+        const mime = next.media[localId];
+        const serverId = await this.uploadLocalMedia(spaceId, localId, mime);
+        mediaIdMap.set(localId, serverId);
+        if (serverId !== localId) {
+          delete next.media[localId];
+          next.media[serverId] = mime;
+        }
+        remoteMutated = true;
+      }
+      if (mediaIdMap.size > 0) {
+        const remap = (id: string) => mediaIdMap.get(id) ?? id;
+        next.memos = next.memos.map((m) => ({ ...m, images: m.images.map(remap) }));
+        next.records = next.records.map((r) => ({ ...r, media: r.media.map(remap) }));
+      }
+
+      // 5. Memos
+      const prevMemos = new Map(prev.memos.map((m) => [m.id, m]));
+      const nextMemoIds = new Set(next.memos.map((m) => m.id));
+      for (const prevMemo of prev.memos) {
+        if (!nextMemoIds.has(prevMemo.id)) {
+          await this.api.deleteMemo(spaceId, prevMemo.id);
+          versions.memoVersions.delete(prevMemo.id);
+          remoteMutated = true;
+        }
+      }
+      for (let i = 0; i < next.memos.length; i++) {
+        const memo = next.memos[i];
+        const before = prevMemos.get(memo.id);
+        if (!before) {
+          const created = await this.api.createMemo(spaceId, memoToApiInput(memo));
+          versions.memoVersions.set(created.id, created.version);
+          next.memos[i] = { ...memo, id: created.id };
+          remoteMutated = true;
+        } else if (!memoSyncEqual(before, memo)) {
+          // Server rejects PATCH on partner's personal memo (403 FORBIDDEN_MEMO_OWNER)
+          if (before.owner !== 2 && before.owner !== active) continue;
+          const version = versions.memoVersions.get(memo.id) ?? 1;
+          const updated = await this.api.patchMemo(spaceId, memo.id, { ...memoToApiInput(memo), version });
+          versions.memoVersions.set(updated.id, updated.version);
+          remoteMutated = true;
+        }
+      }
+
+      // 6. Schedules
+      const prevSchedules = new Map(prev.schedules.map((s) => [s.id, s]));
+      const nextScheduleIds = new Set(next.schedules.map((s) => s.id));
+      for (const prevItem of prev.schedules) {
+        if (!nextScheduleIds.has(prevItem.id)) {
+          await this.api.deleteSchedule(spaceId, prevItem.id);
+          versions.scheduleVersions.delete(prevItem.id);
+          remoteMutated = true;
+        }
+      }
+      for (let i = 0; i < next.schedules.length; i++) {
+        const item = next.schedules[i];
+        const before = prevSchedules.get(item.id);
+        if (!before) {
+          const created = await this.api.createSchedule(spaceId, scheduleToApiInput(item));
+          versions.scheduleVersions.set(created.id, created.version);
+          next.schedules[i] = { ...item, id: created.id };
+          remoteMutated = true;
+        } else if (!scheduleSyncEqual(before, item)) {
+          const version = versions.scheduleVersions.get(item.id) ?? 1;
+          const updated = await this.api.patchSchedule(spaceId, item.id, { ...scheduleToApiInput(item), version });
+          versions.scheduleVersions.set(updated.id, updated.version);
+          remoteMutated = true;
+        }
+      }
+
+      // 7. Daylogs
+      const prevRecords = new Map(prev.records.map((r) => [r.id, r]));
+      const nextRecordIds = new Set(next.records.map((r) => r.id));
+      for (const prevRec of prev.records) {
+        if (!nextRecordIds.has(prevRec.id)) {
+          await this.api.deleteDaylog(spaceId, prevRec.id);
+          versions.daylogVersions.delete(prevRec.id);
+          remoteMutated = true;
+        }
+      }
+      const recordIdMap = new Map<string, string>();
+      for (let i = 0; i < next.records.length; i++) {
+        const rec = next.records[i];
+        const before = prevRecords.get(rec.id);
+        if (!before) {
+          const created = await this.api.createDaylog(spaceId, {
+            title: '',
+            date: rec.date,
+            note: rec.note,
+            location: rec.location,
+            mood: null,
+            mediaIds: rec.media,
+          });
+          versions.daylogVersions.set(created.id, created.version);
+          if (created.id !== rec.id) {
+            recordIdMap.set(rec.id, created.id);
+            next.authors[created.id] = next.authors[rec.id] ?? active;
+            delete next.authors[rec.id];
+            if (next.comments[rec.id]) {
+              next.comments[created.id] = next.comments[rec.id];
+              delete next.comments[rec.id];
+            }
+          }
+          next.records[i] = { ...rec, id: created.id, version: created.version };
+          remoteMutated = true;
+        } else if (!daylogSyncEqual(before, rec)) {
+          const version = versions.daylogVersions.get(rec.id) ?? before.version;
+          const updated = await this.api.patchDaylog(spaceId, rec.id, {
+            version,
+            title: '',
+            date: rec.date,
+            note: rec.note,
+            location: rec.location,
+            mood: null,
+            mediaIds: rec.media,
+          });
+          versions.daylogVersions.set(updated.id, updated.version);
+          next.records[i] = { ...rec, version: updated.version };
+          remoteMutated = true;
+        }
+      }
+
+      // 8. Comments
+      for (const rec of next.records) {
+        const prevKey = [...recordIdMap.entries()].find(([, v]) => v === rec.id)?.[0] ?? rec.id;
+        const prevList = prev.comments[prevKey] ?? [];
+        const nextList = [...(next.comments[rec.id] ?? [])];
+        const prevById = new Map(prevList.map((c) => [c.id, c]));
+        const nextById = new Set(nextList.map((c) => c.id));
+        for (const oldComment of prevList) {
+          if (!nextById.has(oldComment.id)) {
+            await this.api.deleteComment(spaceId, rec.id, oldComment.id);
+            remoteMutated = true;
+          }
+        }
+        let commentsChanged = false;
+        for (let i = 0; i < nextList.length; i++) {
+          const comment = nextList[i];
+          const before = prevById.get(comment.id);
+          if (!before) {
+            const created = await this.api.createComment(spaceId, rec.id, comment.note);
+            nextList[i] = { ...comment, id: created.id };
+            commentsChanged = true;
+            remoteMutated = true;
+          } else if (before.note !== comment.note) {
+            await this.api.patchComment(spaceId, rec.id, comment.id, comment.note);
+            remoteMutated = true;
+          }
+        }
+        if (commentsChanged) next.comments[rec.id] = nextList;
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        this.lastEtag = undefined;
+        throw new ApiError(409, err.code, '파트너가 먼저 수정했어요. 화면을 당겨 최신 내용을 불러와 주세요.', err.details);
+      }
+      throw err;
+    }
+
+    await this.savePrefs(extractLocalPrefs(next));
+    if (remoteMutated) this.lastEtag = undefined;
+    this.lastJournal = next;
+    return next;
+  }
+
+  createInvite(): Promise<ApiInvite> {
+    return this.api.createInvite();
+  }
+
+  async acceptInvite(code: string): Promise<CoupleJournal> {
+    await this.api.acceptInvite(code);
+    this.lastEtag = undefined;
+    this.urlCache.clear();
+    return this.load();
+  }
+
+  resolveMediaSource(mediaId: string): Promise<RemoteMediaSource | null> {
+    const spaceId = this.versions?.spaceId;
+    if (!spaceId) return Promise.resolve(null);
+
+    const cached = this.urlCache.get(mediaId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return this.api.authenticatedSource(cached.url);
+    }
+
+    return new Promise<RemoteMediaSource | null>((resolve, reject) => {
+      const listeners = this.pendingUrlBatch.get(mediaId) ?? [];
+      listeners.push({ resolve, reject });
+      this.pendingUrlBatch.set(mediaId, listeners);
+
+      if (!this.batchTimer) {
+        this.batchTimer = setTimeout(() => void this.flushMediaBatch(), 35);
+      }
+    });
+  }
+
+  private async flushMediaBatch() {
+    this.batchTimer = undefined;
+    const batch = this.pendingUrlBatch;
+    this.pendingUrlBatch = new Map();
+    const spaceId = this.versions?.spaceId;
+    const ids = [...batch.keys()];
+    if (!spaceId || !ids.length) {
+      for (const listeners of batch.values()) listeners.forEach((l) => l.resolve(null));
+      return;
+    }
+
+    try {
+      // OpenAPI allows up to 50 mediaIds per batch call
+      for (let offset = 0; offset < ids.length; offset += 50) {
+        const slice = ids.slice(offset, offset + 50);
+        const { urls } = await this.api.getMediaUrls(spaceId, slice);
+        for (const id of slice) {
+          const entry = urls[id];
+          const listeners = batch.get(id) ?? [];
+          if (!entry) {
+            listeners.forEach((l) => l.resolve(null));
+            continue;
+          }
+          const ttlMs = Math.max(30_000, (entry.expiresIn - 60) * 1000);
+          this.urlCache.set(id, { url: entry.url, expiresAt: Date.now() + ttlMs });
+          const source = await this.api.authenticatedSource(entry.url);
+          listeners.forEach((l) => l.resolve(source));
+        }
+      }
+    } catch (err) {
+      for (const listeners of batch.values()) listeners.forEach((l) => l.reject(err));
+    }
+  }
+}
+
+export const remoteJournalRepository = new RemoteJournalRepository();

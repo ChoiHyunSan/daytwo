@@ -48,7 +48,7 @@ export function CalendarSettingsPopover({
   onClose: () => void;
   onOpenRelationship: () => void;
   onOpenColors: () => void;
-  onSwitchProfile: () => void;
+  onSwitchProfile?: () => void;
 }) {
   return (
     <>
@@ -68,13 +68,17 @@ export function CalendarSettingsPopover({
             detail="우리만의 상징 색상을 정해요."
             onPress={onOpenColors}
           />
-          <View style={popoverStyles.divider} />
-          <MenuOption
-            icon={ArrowLeftRight}
-            title={active === 1 ? '파트너 프로필로 전환' : '내 프로필로 전환'}
-            detail="다른 프로필 화면으로 전환해요."
-            onPress={onSwitchProfile}
-          />
+          {onSwitchProfile && (
+            <>
+              <View style={popoverStyles.divider} />
+              <MenuOption
+                icon={ArrowLeftRight}
+                title={active === 1 ? '파트너 프로필로 전환' : '내 프로필로 전환'}
+                detail="다른 프로필 화면으로 전환해요."
+                onPress={onSwitchProfile}
+              />
+            </>
+          )}
         </View>
       </View>
     </>

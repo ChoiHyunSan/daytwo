@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Calendar, Check, ChevronRight, Crop, EyeOff, Heart, HelpCircle, LayoutGrid, List, PenTool, Share2, SquarePen, Trash2, User,
+  ArrowLeftRight, Calendar, Check, ChevronRight, Crop, EyeOff, Heart, HelpCircle, LayoutGrid, List, LogOut, PenTool, Share2, SquarePen, Trash2, User,
 } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -97,6 +97,7 @@ export function HomeProfilePopover({
   onOpenPartnerInvite,
   onOpenHelp,
   onSwitchProfile,
+  onLogout,
 }: {
   active: PersonIndex;
   partnerConnected?: boolean;
@@ -106,7 +107,8 @@ export function HomeProfilePopover({
   onOpenColors: () => void;
   onOpenPartnerInvite: () => void;
   onOpenHelp: () => void;
-  onSwitchProfile: () => void;
+  onSwitchProfile?: () => void;
+  onLogout?: () => void;
 }) {
   return (
     <>
@@ -147,12 +149,21 @@ export function HomeProfilePopover({
             detail="궁금한 점이나 의견을 남겨요."
             onPress={onOpenHelp}
           />
-          <MenuOption
-            icon={ArrowLeftRight}
-            title={active === 1 ? '파트너 프로필로 전환' : '내 프로필로 전환'}
-            detail="다른 프로필 화면으로 전환해요."
-            onPress={onSwitchProfile}
-          />
+          {onLogout ? (
+            <MenuOption
+              icon={LogOut}
+              title="로그아웃"
+              detail="현재 계정에서 로그아웃해요."
+              onPress={onLogout}
+            />
+          ) : onSwitchProfile ? (
+            <MenuOption
+              icon={ArrowLeftRight}
+              title={active === 1 ? '파트너 프로필로 전환' : '내 프로필로 전환'}
+              detail="다른 프로필 화면으로 전환해요."
+              onPress={onSwitchProfile}
+            />
+          ) : null}
         </View>
       </View>
     </>

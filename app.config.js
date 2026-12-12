@@ -22,8 +22,23 @@ const appConfig = ({ config }) => {
   const versionCode = computeAndroidVersionCode(config.version, process.env.ANDROID_VERSION_CODE);
   const existingPlugins = Array.isArray(config.plugins) ? config.plugins : [];
   const plugins = existingPlugins.includes(withAndroidReleaseSigning)
-    ? existingPlugins
+    ? [...existingPlugins]
     : [...existingPlugins, withAndroidReleaseSigning];
+
+  const isDemoVariant = process.env.EXPO_PUBLIC_APP_VARIANT === 'demo';
+  const iosUrlScheme =
+    process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME ||
+    (process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
+      ? `com.googleusercontent.apps.${process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID.replace(/\.apps\.googleusercontent\.com$/, '')}`
+      : '');
+  if (!isDemoVariant && iosUrlScheme.startsWith('com.googleusercontent.apps.')) {
+    const hasGooglePlugin = plugins.some(
+      (entry) => entry === '@react-native-google-signin/google-signin' || (Array.isArray(entry) && entry[0] === '@react-native-google-signin/google-signin'),
+    );
+    if (!hasGooglePlugin) {
+      plugins.push(['@react-native-google-signin/google-signin', { iosUrlScheme }]);
+    }
+  }
 
   const baseConfig = {
     ...config,
@@ -34,7 +49,7 @@ const appConfig = ({ config }) => {
     plugins,
   };
 
-  if (process.env.EXPO_PUBLIC_APP_VARIANT !== 'demo') {
+  if (!isDemoVariant) {
     return baseConfig;
   }
 

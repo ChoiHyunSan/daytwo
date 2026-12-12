@@ -5,9 +5,9 @@ import { emptyCoupleJournal, type CoupleJournal } from './coupleJournal';
 
 const minRefreshDurationMs = 520;
 
-export function useCoupleJournal(repository: JournalRepository = defaultJournalRepository) {
+export function useCoupleJournal(repository: JournalRepository = defaultJournalRepository, enabled = true) {
   const [data, setData] = useState(emptyCoupleJournal);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
   const current = useRef(emptyCoupleJournal);
@@ -15,6 +15,10 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
   const refreshingRef = useRef(false);
 
   const load = useCallback(async () => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setFailed(false);
     try {
@@ -26,10 +30,10 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     } finally {
       setLoading(false);
     }
-  }, [repository]);
+  }, [repository, enabled]);
 
   const refresh = useCallback(async () => {
-    if (refreshingRef.current) return;
+    if (!enabled || refreshingRef.current) return;
     refreshingRef.current = true;
     setRefreshing(true);
     const startedAt = Date.now();
@@ -49,9 +53,24 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
       refreshingRef.current = false;
       setRefreshing(false);
     }
-  }, [repository]);
+  }, [repository, enabled]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!enabled) {
+      current.current = emptyCoupleJournal;
+      setData(emptyCoupleJournal);
+      setLoading(false);
+      setFailed(false);
+      return;
+    }
+    void load();
+  }, [load, enabled]);
+
+  const replace = useCallback((next: CoupleJournal) => {
+    current.current = next;
+    setData(next);
+    setFailed(false);
+  }, []);
 
   function update(mutate: (data: CoupleJournal) => CoupleJournal) {
     const write = pending.current.then(async () => {
@@ -60,7 +79,11 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
       current.current = next;
       setData(next);
       try {
-        await repository.save(next);
+        const reconciled = await repository.save(next);
+        if (reconciled) {
+          current.current = reconciled;
+          setData(reconciled);
+        }
       } catch (err) {
         current.current = previous;
         setData(previous);
@@ -71,5 +94,5 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     return write;
   }
 
-  return { data, loading, refreshing, failed, load, refresh, update, mode: repository.mode };
+  return { data, loading, refreshing, failed, load, refresh, replace, update, mode: repository.mode };
 }
