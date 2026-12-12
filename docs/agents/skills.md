@@ -14,6 +14,7 @@
 | 추후 API 호출·동기화 | `expo-data-fetching` |
 | 네이티브 실행과 개발 빌드 | `expo-dev-client` |
 | 렌더링과 목록 성능 측정 | `react-native-best-practices` |
+| 최소 변경·과잉 설계 방지 코드 퀄리티 | `ponytail` |
 
 Expo 작업은 `.agents/skills`의 `expo-overview`로 시작하고 [package.json](../../package.json)의 `expo` 버전에 해당하는 공식 문서를 확인한다.
 
